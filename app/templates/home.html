@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tesoreria</title>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <style>
+        /* (Se mantienen todos tus estilos CSS originales intactos) */
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
+
+        :root {
+            --primary: #8b5cf6;
+            --primary-hover: #7c3aed;
+            --bg-main: #fdfeff;
+            --sidebar-bg: #0f172a;
+            --text-muted: #94a3b8;
+            --sidebar-width: 280px;
+            --sidebar-collapsed: 85px;
+            --border-radius: 16px;
+            --transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            margin: 0;
+            background-color: #f8fafc;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            color: #1e293b;
+        }
+
+        #sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-width);
+            background-color: var(--sidebar-bg);
+            color: white;
+            transition: var(--transition);
+            display: flex;
+            flex-direction: column;
+            margin: 10px;
+            border-radius: var(--border-radius);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        #sidebar.collapsed { width: var(--sidebar-collapsed); min-width: var(--sidebar-collapsed); }
+
+        .sidebar-header {
+            height: 80px;
+            display: flex;
+            align-items: center;
+            padding: 0 25px;
+            justify-content: space-between;
+        }
+
+        .nav-menu { padding: 10px; flex-grow: 1; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 15px;
+            margin-bottom: 8px;
+            color: var(--text-muted);
+            text-decoration: none;
+            transition: var(--transition);
+            cursor: pointer;
+            border-radius: 12px;
+            white-space: nowrap;
+        }
+
+        .nav-item:hover { background-color: rgba(139, 92, 246, 0.1); color: var(--primary); }
+        .nav-item.active { background-color: var(--primary); color: white; }
+        .nav-item span.material-symbols-outlined { margin-right: 15px; font-size: 22px; }
+
+        .sidebar-footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            background-color: rgba(0, 0, 0, 0.1);
+            border-radius: 0 0 var(--border-radius) var(--border-radius);
+        }
+
+        .user-info { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; overflow: hidden; }
+
+        .avatar {
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, var(--primary), #d946ef);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            flex-shrink: 0;
+            color: white;
+        }
+
+        .logout-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            background: rgba(239, 68, 68, 0.1);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: 0.3s;
+            font-weight: 600;
+        }
+
+        .logout-btn:hover { background: #ef4444; color: white; border-color: #ef4444; }
+
+        .nav-text, .user-details, .logout-btn span:not(.material-symbols-outlined) { transition: opacity 0.3s; }
+
+        #sidebar.collapsed .nav-text,
+        #sidebar.collapsed .user-details,
+        #sidebar.collapsed .logout-btn span:not(.material-symbols-outlined) {
+            opacity: 0;
+            display: none;
+        }
+
+        #main-wrapper { flex-grow: 1; display: flex; flex-direction: column; padding: 10px 10px 10px 0; }
+        header { height: 70px; background: transparent; display: flex; align-items: center; padding: 0 20px; }
+        #main-content { background: white; border-radius: var(--border-radius); padding: 30px; overflow-y: auto; flex-grow: 1; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+
+        h1 { font-weight: 700; color: #0f172a; }
+
+        @media (max-width: 768px) {
+            #sidebar { position: absolute; left: -110%; height: calc(100% - 20px); }
+            #sidebar.active { left: 0; width: 85%; }
+        }
+
+        .btn-primary-action {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 24px;
+            background: linear-gradient(135deg, var(--primary), #a855f7);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-family: inherit;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 15px -3px rgba(139, 92, 246, 0.3);
+        }
+
+        .btn-primary-action:hover { transform: translateY(-2px); box-shadow: 0 20px 25px -5px rgba(139, 92, 246, 0.4); filter: brightness(1.1); }
+        .spinning { animation: rotate 1s linear infinite; }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    </style>
+</head>
+
+<body>
+
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <span class="nav-text"
+                style="font-weight: 800; font-size: 1.2rem; letter-spacing: -0.5px; color: var(--primary);">NEXUS<span
+                    style="color:white">APP</span></span>
+            <button id="sidebar-toggle-btn" style="background:none; border:none; color:white; cursor:pointer;">
+                <span class="material-symbols-outlined">side_navigation</span>
+            </button>
+        </div>
+
+        <nav class="nav-menu">
+            <div class="nav-item active" data-view="home">
+                <span class="material-symbols-outlined">explore</span>
+                <span class="nav-text">Explorar</span>
+            </div>
+            <div class="nav-item" data-view="projects">
+                <span class="material-symbols-outlined">folder_open</span>
+                <span class="nav-text">Proyectos</span>
+            </div>
+            <div class="nav-item" data-view="messages">
+                <span class="material-symbols-outlined">chat_bubble</span>
+                <span class="nav-text">Mensajes</span>
+            </div>
+            <div class="nav-item" data-view="stats">
+                <span class="material-symbols-outlined">query_stats</span>
+                <span class="nav-text">Estadísticas</span>
+            </div>
+            <div class="nav-item" data-view="settings">
+                <span class="material-symbols-outlined">settings_heart</span>
+                <span class="nav-text">Ajustes</span>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-info">
+                <div class="avatar">JG</div>
+                <div class="user-details">
+                    <div style="font-size: 0.85rem; font-weight: 600;">{{name}}</div>
+                    <div style="font-size: 0.7rem; color: #94a3b8;">{{role}}</div>
+                </div>
+            </div>
+            <button id="logout-trigger" class="logout-btn">
+                <span class="material-symbols-outlined" style="margin-right: 8px;">logout</span>
+                <span>Cerrar Sesión</span>
+            </button>
+        </div>
+    </aside>
+
+    <div id="main-wrapper">
+        <header>
+            <button id="mobile-toggle-btn" class="material-symbols-outlined"
+                style="background:none; border:none; color:#64748b; cursor:pointer; font-size: 30px;">menu</button>
+        </header>
+        <main id="main-content">
+            <div id="dynamic-container">
+                <h1>Hola, {{name}} 👋</h1>
+                <p>Aquí tienes un resumen de lo que ha pasado hoy en tus sistemas.</p>
+                <p>Esto es una prueba de la app de NEXUSAPP</p>
+                <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #f1f5f9;">
+                    <button id="btn-sync" class="btn-primary-action">
+                        <span class="material-symbols-outlined">sync</span>
+                        <span id="btn-text">Sincronizar Sistemas</span>
+                    </button>
+                    <div id="service-status" style="margin-top: 15px; font-size: 0.85rem;"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        /**
+         * Lógica de UI - Funciones puras
+         */
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            window.innerWidth > 768 ? sidebar.classList.toggle('collapsed') : sidebar.classList.toggle('active');
+        }
+
+        async function handleLogout() {
+            window.location.href = "/logout";
+        }
+
+        function loadContent(view, element) {
+            const items = document.querySelectorAll('.nav-item');
+            items.forEach(i => i.classList.remove('active'));
+            
+            // Si viene de un evento, marcamos el elemento clickeado
+            if (element) element.classList.add('active');
+
+            document.getElementById('dynamic-container').innerHTML = `
+                <h1>Sección: ${view}</h1>
+                <p>Contenido dinámico de ${view} cargado con éxito.</p>
+            `;
+        }
+
+        async function callBackendService() {
+            const btn = document.getElementById('btn-sync');
+            const btnText = document.getElementById('btn-text');
+            const icon = btn.querySelector('.material-symbols-outlined');
+            const statusDiv = document.getElementById('service-status');
+
+            btn.style.opacity = "0.7";
+            btn.style.pointerEvents = "none";
+            btnText.innerText = "Procesando...";
+            icon.classList.add('spinning');
+            statusDiv.innerText = "";
+
+            try {
+                const response = await fetch('/intranet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ timestamp: new Date().toISOString() })
+                });
+                if (response.ok) {
+                    statusDiv.style.color = "#10b981";
+                    statusDiv.innerHTML = "<b>Éxito:</b> Sistemas actualizados correctamente.";
+                } else {
+                    if(response.status === 500) {
+                        statusDiv.style.color = "#ef4444";
+                        statusDiv.innerHTML = `<b>Error: 500</b> No se pudo conectar con el servicio de sincronización.`;
+                    }
+                    else if(response.status === 409) {
+                        statusDiv.style.color = "#ef4444";
+                        statusDiv.innerHTML = "<b>Error: 409 </b> No se pudo conectar con el servicio de sincronización.";
+                    }
+                    else {
+                        statusDiv.style.color = "#ef4444";
+                        statusDiv.innerHTML = `<b>Error ${response.status}: </b> No se pudo conectar con el servicio de sincronización.`;
+                    }
+
+                }
+            } catch (error) {
+                console.error(error);
+                statusDiv.style.color = "#ef4444";
+                statusDiv.innerHTML = "<b>Error:</b> servicio no disponible.";
+            } finally {
+                btn.style.opacity = "1";
+                btn.style.pointerEvents = "auto";
+                btnText.innerText = "Sincronizar Sistemas";
+                icon.classList.remove('spinning');
+            }
+        }
+
+        /**
+         * ASIGNACIÓN DE EVENTOS (Solución al CSP)
+         * Ejecutamos esto cuando el DOM esté listo
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // 1. Toggles del Sidebar
+            document.getElementById('sidebar-toggle-btn').addEventListener('click', toggleSidebar);
+            document.getElementById('mobile-toggle-btn').addEventListener('click', toggleSidebar);
+
+            // 2. Navegación del Menú
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    const view = item.getAttribute('data-view');
+                    loadContent(view, item);
+                });
+            });
+
+            // 3. Botón Logout
+            document.getElementById('logout-trigger').addEventListener('click', handleLogout);
+
+            // 4. Botón Sincronización (Backend Service)
+            // Usamos delegación o comprobación por si el botón cambia
+            const syncBtn = document.getElementById('btn-sync');
+            if (syncBtn) {
+                syncBtn.addEventListener('click', callBackendService);
+            }
+        });
+    </script>
+</body>
+
+</html>

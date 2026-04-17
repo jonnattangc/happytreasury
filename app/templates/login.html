@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QA Platform</title>
+  <link rel="preconnect" href="https://challenges.cloudflare.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
+
+    :root {
+      --primary: #8b5cf6;
+      --primary-hover: #7c3aed;
+      --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      --text-muted: #94a3b8;
+      --border-radius: 20px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-gradient);
+      color: #f1f5f9;
+    }
+
+    .login-card {
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(10px);
+      width: 100%;
+      max-width: 400px;
+      padding: 40px;
+      border-radius: var(--border-radius);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .brand h1 {
+      font-weight: 800;
+      font-size: 1.8rem;
+      letter-spacing: -1px;
+      margin: 0;
+      color: var(--primary);
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .input-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrapper span {
+      position: absolute;
+      left: 15px;
+      color: var(--text-muted);
+      font-size: 20px;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 12px 15px 12px 45px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      color: white;
+      font-family: inherit;
+      transition: all 0.3s;
+    }
+
+    .form-control:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.2);
+    }
+
+    /* CAPTCHA STYLING */
+    .captcha-container {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-top: 10px;
+    }
+
+    .captcha-img {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 800;
+      padding: 10px;
+      border-radius: 8px;
+      letter-spacing: 4px;
+      font-style: italic;
+      user-select: none;
+      text-decoration: line-through;
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 14px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: var(--primary-hover);
+      margin-top: 10px;
+    }
+
+    .btn-submit:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .alert {
+      margin-top: 20px;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    .alert-warning {
+      background: rgba(239, 68, 68, 0.1);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    .alert-success {
+      background: rgba(34, 197, 94, 0.1);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-card">
+    <div class="brand">
+      <h1>QATest-<span style="color:white">APP</span></h1>
+      <p style="color: var(--text-muted); font-size: 0.9rem;">Bienvenido !!!</p>
+    </div>
+
+    <form action="/home" method="POST" autocomplete="on">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="username" class="form-label">Usuario</label>
+        <div class="input-wrapper">
+          <span class="material-symbols-outlined">person</span>
+          <input type="text" class="form-control" id="username" name="username" 
+                 placeholder="Ej: jonnattan_dev" value="{{ username }}" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="password" class="form-label">Contraseña</label>
+        <div class="input-wrapper">
+          <span class="material-symbols-outlined">lock</span>
+          <input type="password" class="form-control" id="password" name="password" 
+                 placeholder="••••••••" value="{{ passwd }}" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Verificación de seguridad</label>
+        <div class="cf-turnstile" data-sitekey="{{site_key}}" data-theme="dark" data-size="normal" data-callback="verifyCallback"></div>
+      </div>
+
+      <button type="submit" class="btn-submit" disabled > Acceder al Sistema</button>
+    </form>
+
+    <div class="info-area">
+      {% if error_msg %}
+        <div class="alert alert-warning">
+          <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">error</span>
+          {{ error_msg }}
+        </div>
+      {% endif %}
+      {% if success_msg %}
+        <div class="alert alert-success">
+          <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">check</span>
+          {{ success_msg }}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer"> </script>
+  <script>
+    async function verifyCallback(value) {
+      if (value) {
+        try {
+          const response = await fetch('/login/captcha', {
+              method: 'POST',
+              headers: {
+                  'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ token: value })
+          });
+
+          if (response.ok && response.status === 200) {
+            console.log('Verificación exitosa');
+            document.querySelector('.btn-submit').disabled = false;
+          } else {
+              throw new Error(data.error-codes || "Fallo en verificación");
+              document.querySelector('.btn-submit').disabled = true;
+          }
+        } catch (error) {
+            console.error("Servicio fallido:", error);
+            if (typeof turnstile !== 'undefined') turnstile.reset();
+        } finally {
+            console.log('Verificación terminanda');
+        }
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+services:
+    test-api:
+      container_name: test
+      image: test:dev
+      build: .
+      restart: always
+      volumes:
+        - ./app:/home/jonnattan/app
+      ports:
+        - "8078:8078"
+      env_file:
+        - ../envs/web.env
+      networks:
+        - db-net
+      command: tail -f /home/jonnattan/requirements.txt
+networks:
+  db-net:
