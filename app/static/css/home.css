@@ -1,0 +1,138 @@
+:root {
+    --bg-main: #fdfeff;
+    --sidebar-bg: #0f172a;
+    --sidebar-width: 280px;
+    --sidebar-collapsed: 85px;
+    --border-radius: 16px;
+    --transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    margin: 0;
+    background-color: #f8fafc;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    color: #1e293b;
+}
+
+#sidebar {
+    width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
+    background-color: var(--sidebar-bg);
+    color: white;
+    transition: var(--transition);
+    display: flex;
+    flex-direction: column;
+    margin: 10px;
+    border-radius: var(--border-radius);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+#sidebar.collapsed { width: var(--sidebar-collapsed); min-width: var(--sidebar-collapsed); }
+
+.sidebar-header {
+    height: 80px;
+    display: flex;
+    align-items: center;
+    padding: 0 25px;
+    justify-content: space-between;
+}
+
+.nav-menu { padding: 10px; flex-grow: 1; }
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 15px;
+    margin-bottom: 8px;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: var(--transition);
+    cursor: pointer;
+    border-radius: 12px;
+    white-space: nowrap;
+}
+
+.nav-item:hover { background-color: rgba(139, 92, 246, 0.1); color: var(--primary); }
+.nav-item.active { background-color: var(--primary); color: white; }
+.nav-item span.material-symbols-outlined { margin-right: 15px; font-size: 22px; }
+
+.sidebar-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 20px;
+    background-color: rgba(0, 0, 0, 0.1);
+    border-radius: 0 0 var(--border-radius) var(--border-radius);
+}
+
+.user-info { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; overflow: hidden; }
+
+.avatar {
+    width: 42px;
+    height: 42px;
+    background: linear-gradient(135deg, var(--primary), #d946ef);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+    color: white;
+}
+
+.logout-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: 0.3s;
+    font-weight: 600;
+}
+
+.logout-btn:hover { background: #ef4444; color: white; border-color: #ef4444; }
+
+.nav-text, .user-details, .logout-btn span:not(.material-symbols-outlined) { transition: opacity 0.3s; }
+
+#sidebar.collapsed .nav-text,
+#sidebar.collapsed .user-details,
+#sidebar.collapsed .logout-btn span:not(.material-symbols-outlined) {
+    opacity: 0;
+    display: none;
+}
+
+#main-wrapper { flex-grow: 1; display: flex; flex-direction: column; padding: 10px 10px 10px 0; }
+header { height: 70px; background: transparent; display: flex; align-items: center; padding: 0 20px; }
+#main-content { background: white; border-radius: var(--border-radius); padding: 30px; overflow-y: auto; flex-grow: 1; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+
+h1 { font-weight: 700; color: #0f172a; }
+
+@media (max-width: 768px) {
+    #sidebar { position: absolute; left: -110%; height: calc(100% - 20px); }
+    #sidebar.active { left: 0; width: 85%; }
+}
+
+.btn-primary-action {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 24px;
+    background: linear-gradient(135deg, var(--primary), #a855f7);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 10px 15px -3px rgba(139, 92, 246, 0.3);
+}
+
+.btn-primary-action:hover { transform: translateY(-2px); box-shadow: 0 20px 25px -5px rgba(139, 92, 246, 0.4); filter: brightness(1.1); }
+.spinning { animation: rotate 1s linear infinite; }
+@keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

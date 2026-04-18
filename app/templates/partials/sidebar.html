@@ -1,0 +1,48 @@
+<aside id="sidebar">
+  <div class="sidebar-header">
+    <span class="nav-text"
+      style="font-weight: 800; font-size: 1.2rem; letter-spacing: -0.5px; color: var(--primary);">
+      NEXUS<span style="color:white">APP</span>
+    </span>
+    <button id="sidebar-toggle-btn" style="background:none; border:none; color:white; cursor:pointer;">
+      <span class="material-symbols-outlined">side_navigation</span>
+    </button>
+  </div>
+
+  <nav class="nav-menu">
+    <div class="nav-item active" data-view="home">
+      <span class="material-symbols-outlined">explore</span>
+      <span class="nav-text">Explorar</span>
+    </div>
+    <div class="nav-item" data-view="projects">
+      <span class="material-symbols-outlined">folder_open</span>
+      <span class="nav-text">Proyectos</span>
+    </div>
+    <div class="nav-item" data-view="messages">
+      <span class="material-symbols-outlined">chat_bubble</span>
+      <span class="nav-text">Mensajes</span>
+    </div>
+    <div class="nav-item" data-view="stats">
+      <span class="material-symbols-outlined">query_stats</span>
+      <span class="nav-text">Estadísticas</span>
+    </div>
+    <div class="nav-item" data-view="settings">
+      <span class="material-symbols-outlined">settings_heart</span>
+      <span class="nav-text">Ajustes</span>
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="avatar">{{ name[:2] | upper if name else 'US' }}</div>
+      <div class="user-details">
+        <div style="font-size: 0.85rem; font-weight: 600;">{{ name }}</div>
+        <div style="font-size: 0.7rem; color: #94a3b8;">{{ role }}</div>
+      </div>
+    </div>
+    <button id="logout-trigger" class="logout-btn">
+      <span class="material-symbols-outlined" style="margin-right: 8px;">logout</span>
+      <span>Cerrar Sesión</span>
+    </button>
+  </div>
+</aside>
