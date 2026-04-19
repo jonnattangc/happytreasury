@@ -50,8 +50,9 @@ class Authorizator:
         access_token = request.cookies.get('access_token')
         refresh_token = request.cookies.get('refresh_token')
 
-        if not access_token and not refresh_token:
-            logging.info(f"Tokens ausentes — acceso denegado")
+        if not access_token or not refresh_token:
+            logging.info(f"Tokens ausentes")
+            dataTx = {'message': 'Tokens ausentes'}
             return dataTx, http_code
 
         refresh = False
@@ -59,7 +60,7 @@ class Authorizator:
             headers_tx = {
                 'Content-Type': 'application/json',
                 'x-api-key': self.api_key,
-                'Authorization': f"Bearer {access_token}",
+                'Authorization': f"Bearer {str(access_token)}",
             }
             response = requests.get(f"{self.url_auth}/validate", headers=headers_tx, timeout=20)
 
@@ -68,12 +69,17 @@ class Authorizator:
                 http_code = 200
             elif response.status_code == 401:
                 logging.info("Access token expirado — intentando refresh")
-                headers_tx['Authorization'] = f"Bearer {refresh_token}"
+                headers_tx['Authorization'] = f"Bearer {str(refresh_token)}"
                 response = requests.get(f"{self.url_auth}/refresh", headers=headers_tx, timeout=20)
                 dataTx = response.json()
                 http_code = response.status_code
                 if response.status_code == 200:
                     refresh = True
+                else:
+                    refresh = False
+                    logging.info(f"Refresh token expirado — acceso denegado: {dataTx}")
+                    dataTx = {'message': 'Refresh token expirado — acceso denegado'}
+                    http_code = 401
             else:
                 dataTx = response.json()
                 http_code = response.status_code

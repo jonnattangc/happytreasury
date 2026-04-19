@@ -3,6 +3,7 @@ from flask import Blueprint, render_template, make_response, request, jsonify
 
 from extensions import csrf
 from services.authorizator import Authorizator
+from services.checker import Checker
 
 logger = logging.getLogger('HTTP')
 
@@ -27,6 +28,20 @@ def intranet_page():
         return response
 
     return jsonify(data_json), http_code
+
+
+@main_bp.get('/movimientos')
+@csrf.exempt
+def get_movimientos():
+    authorizator = Authorizator()
+    _, http_code = authorizator.validate(request)
+    if http_code != 200:
+        return jsonify({'error': 'No autorizado'}), 401
+
+    page = max(1, request.args.get('page', 1, type=int))
+    checker = Checker()
+    data = checker.get_transacciones(page=page, per_page=10)
+    return jsonify(data), 200
 
 
 @main_bp.app_errorhandler(404)

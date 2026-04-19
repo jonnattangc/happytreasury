@@ -24,7 +24,7 @@ if __name__ == '__main__':
     try:
         port = int(sys.argv[1])
         logger.info(f"Server listen at: {port}")
-        app.run(host='0.0.0.0', port=port, debug=False)
+        app.run(host='0.0.0.0', port=port, debug=True)
     except Exception as e:
         logger.error(f"ERROR MAIN: {e}")
     logger.info("PROGRAM FINISH")

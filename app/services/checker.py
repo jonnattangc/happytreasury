@@ -74,3 +74,20 @@ class Checker:
         }
         logging.info(f"Response in {time.time() - m1:.3f}s")
         return data
+
+    def get_transacciones(self, page: int = 1, per_page: int = 10) -> dict:
+        offset = (page - 1) * per_page
+        try:
+            cursor = self.db.cursor()
+            cursor.execute("SELECT COUNT(*) AS total FROM Trx")
+            total = cursor.fetchone()['total']
+            cursor.execute(
+                "SELECT * FROM Trx ORDER BY id DESC LIMIT %s OFFSET %s",
+                (per_page, offset)
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+            return {'transacciones': rows, 'total': total, 'pagina': page, 'por_pagina': per_page}
+        except Exception as e:
+            logging.error(f"ERROR get_transacciones: {e}")
+            return {'transacciones': [], 'total': 0, 'pagina': page, 'por_pagina': per_page}
