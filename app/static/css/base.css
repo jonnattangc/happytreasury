@@ -1,9 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
 
 :root {
-    --primary: #8b5cf6;
-    --primary-hover: #7c3aed;
-    --text-muted: #94a3b8;
+    --primary: #10b981;
+    --primary-hover: #059669;
+    --text-muted: #6b7280;
 }
 
 * { box-sizing: border-box; }

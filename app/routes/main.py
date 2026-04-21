@@ -36,14 +36,15 @@ def intranet_page():
 @main_bp.get('/movimientos')
 @csrf.exempt
 def get_movimientos():
+    
     authorizator = Authorizator()
     _, http_code = authorizator.validate(request)
     if http_code != 200:
         return jsonify({'error': 'No autorizado'}), 401
 
     page = max(1, request.args.get('page', 1, type=int))
-    checker = Checker()
-    data = checker.get_transacciones(page=page, per_page=10)
+    trx_service = TransactionService()
+    data = trx_service.get_transacciones(page=page, per_page=10)
     return jsonify(data), 200
 
 

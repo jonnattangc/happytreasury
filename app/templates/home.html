@@ -33,6 +33,13 @@
 
 {% block scripts %}
 <script>
+  function cargarContenido(pagina) {
+    fetch(`/get_content/${pagina}`)
+        .then(response => response.text())
+        .then(html => {
+            document.getElementById('main-content').innerHTML = html;
+        });
+  }
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
     window.innerWidth > 768

@@ -5,7 +5,7 @@ body {
     align-items: center;
     height: 100vh;
     margin: 0;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
 }
 
 .error-container {
@@ -38,7 +38,7 @@ a {
     display: inline-block;
     margin-top: 20px;
     padding: 12px 30px;
-    background-color: #667eea;
+    background-color: #10b981;
     color: white;
     text-decoration: none;
     border-radius: 5px;
@@ -46,5 +46,5 @@ a {
 }
 
 a:hover {
-    background-color: #764ba2;
+    background-color: #059669;
 }
