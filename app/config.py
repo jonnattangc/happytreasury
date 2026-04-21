@@ -2,11 +2,10 @@ import os
 
 
 class Config:
-    DEBUG = False
+    DEBUG = True
     TESTING = False
 
     SECRET_KEY: str = os.environ.get('SECRET_KEY_CSRF')
-
     CF_SECRET: str = os.environ.get('CLOUDFLARE_SECRET')
     CF_SITE_KEY: str = os.environ.get('CLOUDFLARE_SITE_KEY')
 

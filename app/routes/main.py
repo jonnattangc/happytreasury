@@ -4,6 +4,9 @@ from flask import Blueprint, render_template, make_response, request, jsonify
 from extensions import csrf
 from services.authorizator import Authorizator
 from services.checker import Checker
+from services.transaction_service import TransactionService
+from services.perfile_service import PerfileService
+
 
 logger = logging.getLogger('HTTP')
 
