@@ -17,7 +17,7 @@
   <main id="main-content">
     <div id="dynamic-container">
       <h1>Hola, {{ name }} 👋</h1>
-      <p>Aquí tienes un resumen de lo que ha pasado hoy en tus sistemas.</p>
+      <p>Aquí tienes un resumen de lo que ha pasado hoy en las finanzas del curso.</p>
       <p>Esto es una prueba de la app de TESOROAPP</p>
       <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #f1f5f9;">
         <button id="btn-sync" class="btn-primary-action">
@@ -33,107 +33,52 @@
 
 {% block scripts %}
 <script>
-  function cargarContenido(pagina) {
-    fetch(`/get_content/${pagina}`)
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById('main-content').innerHTML = html;
-        });
-  }
+
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
     window.innerWidth > 768
       ? sidebar.classList.toggle('collapsed')
       : sidebar.classList.toggle('active');
   }
-
+  async function loading(container) {
+    container.innerHTML = `
+        <h1>Error</h1>
+        <p style="color: #ef4444;"><b>Error:</b> Hubo un error en la aplicacion. ${error}</p>
+      `;
+  }
   async function loadContent(view, element) {
     document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
     if (element) element.classList.add('active');
-
-    if (view === 'projects') {
-      await loadMovimientos(1);
-    } else {
-      document.getElementById('dynamic-container').innerHTML = `
-        <h1>Sección: ${view}</h1>
-        <p>Contenido dinámico de ${view} cargado con éxito.</p>
-      `;
-    }
+    await pageLoad(view);
   }
 
-  async function loadMovimientos(page) {
+  async function pageLoad(page) {
     const container = document.getElementById('dynamic-container');
-    container.innerHTML = '<p style="text-align:center; padding: 20px;">Cargando transacciones...</p>';
-
     try {
-      const response = await fetch(`/movimientos?page=${page}`);
+      const response = await fetch(`/get_content/${page}`);
+      console.log(response);
       if (!response.ok) {
         if (response.status === 401) {
           window.location.href = '/logout';
           return;
         }
         throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
-      const { transacciones, total, pagina, por_pagina } = data;
-      const totalPages = Math.ceil(total / por_pagina);
-
-      let html = '<h1>Movimientos</h1>';
-
-      if (transacciones.length === 0) {
-        html += '<p>No hay transacciones registradas.</p>';
       } else {
-        html += `
-          <table class="trx-table">
-            <thead>
-              <tr>
-                <th>Monto</th>
-                <th>Depositante</th>
-                <th>Rut</th>
-                <th>Banco</th>
-                <th>Fecha</th>
-              </tr>
-            </thead>
-            <tbody>
-        `;
-        transacciones.forEach(trx => {
-          console.log("#######TRX", trx);
-          html += `
-            <tr>
-              <td>$${parseFloat(trx.amount).toFixed(2)}</td>
-              <td>${trx.name_origen}</td>
-              <td>${trx.rut_origen}</td>
-              <td>${trx.bank_origin}</td>
-              <td>${new Date(trx.date_trx).toLocaleDateString('es-CL')}</td>
-            </tr>
-          `;
-        });
-        html += `
-            </tbody>
-          </table>
-          <div class="pagination-controls">
-            <button class="page-btn" onclick="loadMovimientos(${pagina - 1})" ${pagina === 1 ? 'disabled' : ''}>
-              <span class="material-symbols-outlined">chevron_left</span>
-            </button>
-            <span style="padding: 12px 16px; font-weight: 600;">Página ${pagina} de ${totalPages}</span>
-            <button class="page-btn" onclick="loadMovimientos(${pagina + 1})" ${pagina === totalPages ? 'disabled' : ''}>
-              <span class="material-symbols-outlined">chevron_right</span>
-            </button>
-          </div>
-        `;
+        if (response.status === 200) {
+          console.log(response);
+          container.innerHTML = await response.text()
+        } else {
+          throw new Error(`HTTP ${response.status}`);
+        }
       }
-
-      container.innerHTML = html;
     } catch (error) {
-      console.error('Error cargando movimientos:', error);
+      console.error(`Mensaje de error: ${error}`);
       container.innerHTML = `
-        <h1>Movimientos</h1>
-        <p style="color: #ef4444;"><b>Error:</b> No se pudieron cargar las transacciones.</p>
+        <h1>Error</h1>
+        <p style="color: #ef4444;"><b>Error:</b> Hubo un error en la aplicacion. ${error}</p>
       `;
     }
   }
-
   async function callBackendService() {
     const btn = document.getElementById('btn-sync');
     const btnText = document.getElementById('btn-text');

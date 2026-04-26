@@ -1,4 +1,5 @@
 import logging
+import os
 import requests as http_client
 from flask import Blueprint, render_template, make_response, request, jsonify, current_app
 from flask_wtf.csrf import CSRFError
@@ -10,6 +11,7 @@ logger = logging.getLogger('HTTP')
 
 auth_bp = Blueprint('auth', __name__)
 
+SESSION_EXPIRED_SEC : int = int(os.environ.get('SESSION_EXPIRED_SEC', 0))
 
 def _render_login(error_msg=None, success_msg=None):
     """Renderiza login.html limpiando los tokens de sesión."""
@@ -30,26 +32,24 @@ def login_page():
     return _render_login()
 
 
-@auth_bp.route('/home', methods=['POST', 'GET'])
+@auth_bp.post('/')
 def home():
     authorizator = Authorizator()
     data_json, http_code = authorizator.login(request)
-
+    del authorizator
     if http_code == 200:
         name: str = str(data_json['user']['realname'])
         role: str = str(data_json['user']['role']).lower()
         company: str = str(data_json['client']['company'])
-        duration: int = int(data_json['expires_in'])
         response = make_response(render_template('home.html', name=name, role=role, company=company))
-        response.set_cookie('session', '', path='/', max_age=0)
+        # response.set_cookie('session', '', path='/', max_age=0)
         response.set_cookie('access_token', data_json['access_token'],
-                            path='/', max_age=duration,
+                            path='/', max_age=SESSION_EXPIRED_SEC,
                             secure=True, httponly=True, samesite='Lax')
         response.set_cookie('refresh_token', data_json['refresh_token'],
-                            path='/', max_age=duration,
+                            path='/', max_age=SESSION_EXPIRED_SEC,
                             secure=True, httponly=True, samesite='Lax')
         return response
-
     message: str = str(data_json.get('message', 'Error de autenticación'))
     return _render_login(error_msg=message)
 
@@ -109,6 +109,7 @@ def logout_page():
 
 @auth_bp.app_errorhandler(CSRFError)
 def handle_csrf_error(e):
+    logger.error(f"Handler: {e}")
     response = make_response(render_template(
         'login.html',
         site_key=current_app.config.get('CF_SITE_KEY'),

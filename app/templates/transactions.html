@@ -1,0 +1,32 @@
+<table class="trx-table">
+    <thead>
+        <tr>
+            <th>Monto</th>
+            <th>Depositante</th>
+            <th>Rut</th>
+            <th>Banco</th>
+            <th>Fecha</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for trx in data.transactions %}
+        <tr>
+            <td>{{ trx.amount }}</td>
+            <td>{{ trx.name_origen }}</td>
+            <td>{{ trx.rut_origen }}</td>
+            <td>{{ trx.bank_origin }}</td>
+            <td>{{ trx.date_trx }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="pagination-controls">
+    <button id="btn-prev" class="page-btn" >
+        <span class="material-symbols-outlined">chevron_left</span>
+    </button>
+    <span style="padding: 12px 16px; font-weight: 600;">Página {{data.pagina}} de {{data.total}}</span>
+    <button id="btn-next" class="page-btn" >
+        <span class="material-symbols-outlined">chevron_right</span>
+    </button>
+</div>

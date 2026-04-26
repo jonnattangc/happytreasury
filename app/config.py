@@ -23,7 +23,7 @@ class Config:
         "default-src 'self'; "
         "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; "
         "script-src-elem 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; "
-        "frame-src 'self' https://challenges.cloudflare.com; "
+        "frame-src 'self' https://challenges.cloudflare.com https://docs.google.com;"
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "connect-src 'self' https://cloudflareinsights.com; "
         "font-src 'self' https://fonts.gstatic.com;"

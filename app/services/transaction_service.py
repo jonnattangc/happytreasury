@@ -5,8 +5,6 @@ import pymysql.cursors
 import psutil
 from datetime import datetime
 
-# from utils import Banks  # módulo 'utils' no existe — eliminado
-
 
 class TransactionService:
     db = None
@@ -31,19 +29,23 @@ class TransactionService:
         if self.db is not None:
             self.db.close()
 
-    def get_transacciones(self, page: int = 1, per_page: int = 10) -> dict:
+    def get_transacciones(self, page: int = 1, per_page: int = 10, data = None) -> dict:
         offset = (page - 1) * per_page
         try:
+            additional_data : str = ''
+            if data is not None and 'client' in data:
+                additional_data = f"WHERE client_id = '{data['client']['id']}'"
+            sql = f"SELECT COUNT(*) AS total FROM Trx {additional_data}"
+            #logging.info(f"SQL1: {sql}")
             cursor = self.db.cursor()
-            cursor.execute("SELECT COUNT(*) AS total FROM Trx")
+            cursor.execute(sql)
             total = cursor.fetchone()['total']
-            cursor.execute(
-                "SELECT * FROM Trx ORDER BY id DESC LIMIT %s OFFSET %s",
-                (per_page, offset)
-            )
+            sql = f"""SELECT amount, name_origen, rut_origen, bank_origin, date_trx FROM Trx {additional_data} ORDER BY id DESC LIMIT %s OFFSET %s"""
+            #logging.info(f"SQL2: {sql}")
+            cursor.execute(sql,(per_page, offset))
             rows = cursor.fetchall()
             cursor.close()
-            return {'transacciones': rows, 'total': total, 'pagina': page, 'por_pagina': per_page}
+            return {'transactions': rows, 'total': total, 'pagina': page, 'por_pagina': per_page}
         except Exception as e:
             logging.error(f"ERROR get_transacciones: {e}")
-            return {'transacciones': [], 'total': 0, 'pagina': page, 'por_pagina': per_page}
+            return {'transactions': [], 'total': 0, 'pagina': page, 'por_pagina': per_page}

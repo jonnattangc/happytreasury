@@ -13,37 +13,30 @@
 {% block body %}
 <div class="login-card">
   <div class="brand">
-    <h1>TESORO-<span style="color:white">APP</span></h1>
+    <h1>TESORO-<span style="color:rgb(49, 105, 67)">APP</span></h1>
     <p style="color: var(--text-muted); font-size: 0.9rem;">Bienvenido !!!</p>
   </div>
-
-  <form action="/home" method="POST" autocomplete="on">
+  <form action="/" method="POST" autocomplete="on">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
     <div class="form-group">
       <label for="username" class="form-label">Usuario</label>
       <div class="input-wrapper">
         <span class="material-symbols-outlined">person</span>
-        <input type="text" class="form-control" id="username" name="username"
-               placeholder="Ej: jonnattan_dev" required>
+        <input type="text" class="form-control" id="username" name="username" placeholder="Ej: jonnattan_dev" required>
       </div>
     </div>
-
     <div class="form-group">
       <label for="password" class="form-label">Contraseña</label>
       <div class="input-wrapper">
         <span class="material-symbols-outlined">lock</span>
-        <input type="password" class="form-control" id="password" name="password"
-               placeholder="••••••••" required>
+        <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
       </div>
     </div>
-
     <div class="form-group">
       <label class="form-label">Verificación de seguridad</label>
-      <div class="cf-turnstile" data-sitekey="{{ site_key }}"
-           data-theme="dark" data-size="normal" data-callback="verifyCallback"></div>
+      <div class="cf-turnstile" data-theme="light" data-sitekey="{{ site_key }}" data-size="normal"
+        data-callback="verifyCallback"></div>
     </div>
-
     <button type="submit" class="btn-submit" disabled>Acceder al Sistema</button>
   </form>
 
