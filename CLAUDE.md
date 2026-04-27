@@ -1,66 +1,36 @@
-# CLAUDE.md
+# CLAUDE.md - Contexto de Desarrollo
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+## Perfil del Proyecto
+Plataforma de pruebas de seguridad en **Flask** enfocada en flujos de autenticación, CAPTCHA (Turnstile) y gestión de sesiones seguras.
 
-## Running the Application
+## Comandos de Ejecución y Build
+- **Docker (Principal):** `docker-compose up --build`
+- **Local:** `python app/server.py 8078` (El argumento del puerto es obligatorio)
+- **Dependencias:** `pip install -r requirements.txt`
+- **Limpieza de Docker:** `docker system prune -f`
 
-```bash
-# Install dependencies
-pip install -r requirements.txt
+## Variables de Entorno (Requeridas)
+Los datos sensibles se manejan vía env vars. Claude debe usar `os.getenv()` y nunca hardcodear valores:
+- **Auth:** `AUTH_URL`, `AUTH_API_KEY`
+- **Seguridad:** `SECRET_KEY_CSRF`, `CLOUDFLARE_SITE_KEY`, `CLOUDFLARE_SECRET`
+- **DB (MySQL):** `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD`
 
-# Run locally (port argument is required)
-python app/server.py 8078
+## Arquitectura y Estructura
+- **`app/server.py`**: Entry point. Configuración de CSRF, CORS y Headers de Seguridad.
+- **`app/authorizator.py`**: Lógica de JWT y Cookies (`access_token`, `refresh_token`).
+- **`app/checker.py`**: Health checks de sistema y DB.
+- **Templates:** Ubicados en `app/templates/` usando Jinja2.
+- **Static:** Ubicados en `app/static/`.
 
-# Run with Docker
-docker-compose up
-```
+## Guía de Estilo y Convenciones
+- **Lenguaje:** Código, variables y comentarios en **Español**.
+- **Base de Datos:** **NO USAR ORM**. Consultas directas con `pymysql`.
+- **Frontend:** Uso estricto de bloques de Jinja2 (`{% block %}`). Al editar HTML, modificar solo el bloque afectado para ahorrar tokens.
+- **Seguridad:** Las cookies deben ser siempre `HttpOnly`, `Secure` y `SameSite=Lax`.
+- **Docker:** Al sugerir nuevas librerías, indicar siempre la actualización de `requirements.txt`.
 
-## Required Environment Variables
-
-All of the following must be set before the app will function:
-
-| Variable | Purpose |
-|---|---|
-| `SECRET_KEY_CSRF` | Flask session secret for CSRF protection |
-| `CLOUDFLARE_SITE_KEY` | Turnstile public key (rendered in login template) |
-| `CLOUDFLARE_SECRET` | Turnstile server-side verification secret |
-| `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD` | MySQL connection parameters |
-| `AUTH_URL` | Base URL of the external authentication service |
-| `AUTH_API_KEY` | API key for the external authentication service |
-
-## Architecture
-
-This is a **Flask security-testing platform** for exercising authentication flows, CAPTCHA integration, and session management.
-
-### Modules
-
-- **`app/server.py`** — Single Flask entry point. Defines all routes, configures CSRF (`Flask-WTF`), CORS (whitelisted to `jonnattan.com`, `jonna.cl`, `jonnattan.cl`), Content-Security-Policy headers, and secure cookie handling.
-- **`app/authorizator.py`** — HTTP client that wraps the external JWT/OAuth auth service. Handles login, token validation, and token refresh. Bearer tokens are stored as `HttpOnly; Secure; SameSite=Lax` cookies (`access_token`, `refresh_token`).
-- **`app/checker.py`** — System health probe (MySQL, CPU, memory, disk). References a `utils.Banks` import that may be missing.
-
-### Request Flow
-
-```
-Browser → Flask route (server.py)
-            → Cloudflare Turnstile verification (login)
-            → authorizator.py → external AUTH_URL service → JWT cookies set
-            → checker.py (health/dashboard data)
-```
-
-### Templates & Static Assets
-
-- Jinja2 templates live in `app/templates/` (login, home/dashboard, error pages).
-- `app/static/` is currently empty — no frontend build step.
-
-### Auth & Session Pattern
-
-- On login: Turnstile CAPTCHA token verified, then credentials posted to `AUTH_URL`; returned JWTs stored in cookies.
-- On protected routes: `access_token` cookie validated against `AUTH_URL`; if expired, refresh is attempted automatically using `refresh_token`.
-- CSRF is enabled globally; login and captcha endpoints are explicitly exempted.
-
-## Key Conventions
-
-- **Port**: the server requires `8078` as a CLI argument; Docker exposes `8078:8078`.
-- **Code language**: variable names, comments, and some strings are in Spanish.
-- **No ORM**: MySQL is accessed directly via `pymysql`; there are no migrations.
-- **No test suite or linter** is configured in this repository.
+## Reglas de Optimización de Tokens (Skills)
+1. **Edición Parcial:** Prohibido reescribir archivos completos si el cambio es en una función o bloque HTML específico.
+2. **Contexto de Red:** Considerar siempre que el contenedor Docker debe mapear el puerto 8078.
+3. **Silencio en Errores:** Para errores de API, responder con JSON compacto.
+4. **Resuestas Concisas:** No explicar conceptos básicos de Flask o Docker a menos que se solicite.

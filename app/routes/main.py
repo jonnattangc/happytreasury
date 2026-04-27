@@ -42,7 +42,8 @@ def get_content(page_name):
     del authorizator
     if http_code == 200:
         page_service = PageService()
-        response = make_response( page_service.get_page(page_name, data_auth) )
+        pagina = request.args.get('page', 1, type=int)
+        response = make_response( page_service.get_page(page_name, data_auth, page=pagina) )
         del page_service
         # sea auth o refresh siempre tengo que borrar la cookie y agregar las nuevos tokens
         # si es refresh se actualizan los tokens

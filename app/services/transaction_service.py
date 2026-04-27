@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 import time
 import pymysql.cursors
@@ -45,7 +46,8 @@ class TransactionService:
             cursor.execute(sql,(per_page, offset))
             rows = cursor.fetchall()
             cursor.close()
-            return {'transactions': rows, 'total': total, 'pagina': page, 'por_pagina': per_page}
+            total_paginas = max(1, math.ceil(total / per_page))
+            return {'transactions': rows, 'total': total, 'pagina': page, 'por_pagina': per_page, 'total_paginas': total_paginas}
         except Exception as e:
             logging.error(f"ERROR get_transacciones: {e}")
-            return {'transactions': [], 'total': 0, 'pagina': page, 'por_pagina': per_page}
+            return {'transactions': [], 'total': 0, 'pagina': page, 'por_pagina': per_page, 'total_paginas': 1}

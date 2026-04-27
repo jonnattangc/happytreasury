@@ -30,11 +30,11 @@ class PageService:
         if self.db is not None:
             self.db.close()
 
-    def get_page(self, page_name, data_auth):
+    def get_page(self, page_name, data_auth, page=1):
         logging.info(f"Page Load: {page_name}.html")
         if page_name == "transactions":
             trx_service = TransactionService()
-            data_trx = trx_service.get_transacciones(page=1, per_page=10, data=data_auth)
+            data_trx = trx_service.get_transacciones(page=page, per_page=10, data=data_auth)
             del trx_service
             return render_template(f"{page_name}.html", data=data_trx)
         elif page_name == "login":

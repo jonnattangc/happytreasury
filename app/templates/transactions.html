@@ -22,11 +22,15 @@
 </table>
 
 <div class="pagination-controls">
-    <button id="btn-prev" class="page-btn" >
+    <button id="btn-prev" class="page-btn"
+        {% if data.pagina <= 1 %}disabled{% endif %}
+        data-page="{{ data.pagina - 1 }}">
         <span class="material-symbols-outlined">chevron_left</span>
     </button>
-    <span style="padding: 12px 16px; font-weight: 600;">Página {{data.pagina}} de {{data.total}}</span>
-    <button id="btn-next" class="page-btn" >
+    <span style="padding: 12px 16px; font-weight: 600;">Página {{ data.pagina }} de {{ data.total_paginas }}</span>
+    <button id="btn-next" class="page-btn"
+        {% if data.pagina >= data.total_paginas %}disabled{% endif %}
+        data-page="{{ data.pagina + 1 }}">
         <span class="material-symbols-outlined">chevron_right</span>
     </button>
 </div>
