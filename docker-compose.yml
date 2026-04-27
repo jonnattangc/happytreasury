@@ -1,7 +1,7 @@
 services:
-    test-api:
-      container_name: test
-      image: test:dev
+    web-test:
+      container_name: web-test
+      image: web:test
       build: .
       restart: always
       volumes:

@@ -1,0 +1,33 @@
+{
+  "project_rules": [
+    {
+      "name": "flask_service_architecture",
+      "pattern": "app/.*\\.py",
+      "instructions": [
+        "Sigue estrictamente la arquitectura: Rutas en 'server.py' y Lógica de Negocio en 'services' o archivos especializados como 'authorizator.py'.",
+        "Las rutas solo deben manejar: Validación de entrada, llamadas a servicios y respuestas (JSON o Render).",
+        "Toda interacción con la base de datos MySQL debe ir en métodos de servicio, nunca directamente en la ruta.",
+        "Usa 'os.getenv()' para cualquier configuración; nunca hardcodees credenciales."
+      ]
+    },
+    {
+      "name": "jinja2_ninja_optimization",
+      "pattern": "app/templates/.*\\.html",
+      "instructions": [
+        "Trabajamos con herencia de plantillas de Jinja2.",
+        "Al editar un HTML, identifica el '{% block %}' relevante y modifica solo su contenido.",
+        "No reescribas el <head> o scripts globales si solo vas a cambiar el formulario de login.",
+        "Mantén las variables de Jinja2 en español conforme a las variables del servidor."
+      ]
+    },
+    {
+      "name": "docker_resource_management",
+      "pattern": ".*",
+      "instructions": [
+        "Asume que el entorno de ejecución es Docker en el puerto 8078.",
+        "Si sugieres instalar un paquete (ej. 'requests'), añade automáticamente la línea al 'requirements.txt'.",
+        "No sugieras comandos de sistema que no existan dentro de un contenedor slim de Python (ej. evita comandos de GUI)."
+      ]
+    }
+  ]
+}
