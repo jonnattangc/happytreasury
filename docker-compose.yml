@@ -1,17 +1,18 @@
 services:
-    web-test:
-      container_name: web-test
-      image: web:test
-      build: .
+    web-intranet:
+      container_name: web-intranet
+      image: web:web-intranet
+      build: 
+        dockerfile: Dockerfile
       restart: always
       volumes:
         - ./app:/home/jonnattan/app
       ports:
-        - "8078:8078"
+        - "8085:8085"
       env_file:
-        - ../envs/web.env
+        - ../envs/intranet.env
       networks:
         - db-net
-      command: tail -f /home/jonnattan/requirements.txt
+      #command: tail -f /home/jonnattan/requirements.txt
 networks:
   db-net:
