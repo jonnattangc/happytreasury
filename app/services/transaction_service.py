@@ -1,53 +1,45 @@
 import logging
 import math
-import os
-import time
-import pymysql.cursors
-import psutil
-from datetime import datetime
+
+from services.database import get_db_connection
 
 
 class TransactionService:
-    db = None
 
-    def __init__(self):
-        try:
-            host: str = os.environ.get('HOST_BD')
-            port: int = int(os.environ.get('PORT_BD', -1))
-            user_bd: str = os.environ.get('USER_BD')
-            pass_bd: str = os.environ.get('PASS_BD')
-            eschema: str = os.environ.get('SCHEMA_BD')
-
-            self.db = pymysql.connect(
-                host=host, port=port, user=user_bd, password=pass_bd,
-                database=eschema, cursorclass=pymysql.cursors.DictCursor,
-            )
-        except Exception as e:
-            logging.error(f"ERROR BD: {e}")
-            self.db = None
-
-    def __del__(self):
-        if self.db is not None:
-            self.db.close()
-
-    def get_transacciones(self, page: int = 1, per_page: int = 10, data = None) -> dict:
+    def get_transacciones(self, page: int = 1, per_page: int = 10, data=None) -> dict:
         offset = (page - 1) * per_page
         try:
-            additional_data : str = ''
+            filtros = []
+            parametros = []
             if data is not None and 'client' in data:
-                additional_data = f"WHERE client_id = '{data['client']['id']}'"
-            sql = f"SELECT COUNT(*) AS total FROM Trx {additional_data}"
-            #logging.info(f"SQL1: {sql}")
-            cursor = self.db.cursor()
-            cursor.execute(sql)
-            total = cursor.fetchone()['total']
-            sql = f"""SELECT amount, name_origen, rut_origen, bank_origin, date_trx FROM Trx {additional_data} ORDER BY id DESC LIMIT %s OFFSET %s"""
-            #logging.info(f"SQL2: {sql}")
-            cursor.execute(sql,(per_page, offset))
-            rows = cursor.fetchall()
-            cursor.close()
+                client_id = data['client'].get('id') or data['client'].get('uuid')
+                if client_id:
+                    filtros.append("client_id = %s")
+                    parametros.append(client_id)
+
+            where_clause = f"WHERE {' AND '.join(filtros)}" if filtros else ""
+
+            sql_count = f"SELECT COUNT(*) AS total FROM Trx {where_clause}"
+            sql_data = (
+                f"SELECT amount, name_origen, rut_origen, bank_origin, date_trx "
+                f"FROM Trx {where_clause} ORDER BY date_trx DESC LIMIT %s OFFSET %s"
+            )
+
+            with get_db_connection() as db:
+                with db.cursor() as cursor:
+                    cursor.execute(sql_count, tuple(parametros))
+                    total = cursor.fetchone()['total']
+                    cursor.execute(sql_data, tuple(parametros + [per_page, offset]))
+                    rows = cursor.fetchall()
+
             total_paginas = max(1, math.ceil(total / per_page))
-            return {'transactions': rows, 'total': total, 'pagina': page, 'por_pagina': per_page, 'total_paginas': total_paginas}
+            return {
+                'transactions': rows,
+                'total': total,
+                'pagina': page,
+                'por_pagina': per_page,
+                'total_paginas': total_paginas,
+            }
         except Exception as e:
             logging.error(f"ERROR get_transacciones: {e}")
             return {'transactions': [], 'total': 0, 'pagina': page, 'por_pagina': per_page, 'total_paginas': 1}

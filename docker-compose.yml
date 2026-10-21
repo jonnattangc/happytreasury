@@ -1,18 +1,18 @@
 services:
     web-intranet:
-      container_name: web-intranet
-      image: web:web-intranet
+      container_name: web-happytreasury
+      image: happytreasury:1.0.0
       build: 
         dockerfile: Dockerfile
       restart: always
       volumes:
         - ./app:/home/jonnattan/app
       ports:
-        - "8085:8085"
+        - "8082:8082"
       env_file:
-        - ../envs/intranet.env
+        - ../envs/happytreasury.env
       networks:
         - db-net
-      #command: tail -f /home/jonnattan/requirements.txt
+      command: tail -f /home/jonnattan/requirements.txt
 networks:
   db-net:

@@ -1,7 +1,7 @@
 FROM python:3.14-alpine
 
 LABEL VERSION=1.0
-LABEL DESCRIPCION="Intranet Jonnattan"
+LABEL DESCRIPCION="Tesorería Feliz"
 
 ENV FLASK_APP app
 
@@ -21,9 +21,9 @@ WORKDIR /home/jonnattan/app
 
 USER jonnattan
 
-EXPOSE 8085
+EXPOSE 8082
 
-CMD [ "python", "server.py", "8085"]
+CMD [ "python", "server.py", "8082"]
 
 # CMD [ "tail", "-f", "/home/jonnattan/requirements.txt" ]
 # pip freeze > requirements.txt

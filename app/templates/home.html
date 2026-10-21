@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Tesoreria{% endblock %}
+{% block title %}Tesorería Feliz{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/home.css">
 {% endblock %}
 
 {% block body %}
@@ -24,7 +24,7 @@
     <div id="dynamic-container">
       <h1>Hola, {{ name }} 👋</h1>
       <p>Aquí tienes un resumen de lo que ha pasado hoy en las finanzas del curso.</p>
-      <p>Esto es una prueba de la app de TESOROAPP</p>
+      <p>Esto es una prueba de la app Tesorería Feliz</p>
       <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #f1f5f9;">
         <button id="btn-sync" class="btn-primary-action">
           <span class="material-symbols-outlined">sync</span>
@@ -57,14 +57,16 @@
     setTimeout(callback, 300);
   }
 
+  const basePath = (window.APP_BASE_PATH || '').replace(/\/$/, '');
+
   async function loadTransaccionPage(page) {
     const container = document.getElementById('dynamic-container');
     const spinner = document.getElementById('spinner-overlay');
     spinner.classList.add('active');
     try {
-      const response = await fetch(`/get_content/transactions?page=${page}`);
+      const response = await fetch(`${basePath}/get_content/transactions?page=${page}`);
       if (!response.ok) {
-        if (response.status === 401) { window.location.href = '/logout'; return; }
+        if (response.status === 401) { window.location.href = `${basePath}/logout`; return; }
         throw new Error(`HTTP ${response.status}`);
       }
       const html = await response.text();
@@ -82,10 +84,10 @@
     spinner.classList.add('active');
 
     try {
-      const response = await fetch(`/get_content/${page}`);
+      const response = await fetch(`${basePath}/get_content/${page}`);
       if (!response.ok) {
         if (response.status === 401) {
-          window.location.href = '/logout';
+          window.location.href = `${basePath}/logout`;
           return;
         }
         throw new Error(`HTTP ${response.status}`);
@@ -115,7 +117,7 @@
     statusDiv.innerText = '';
 
     try {
-      const response = await fetch('/intranet', {
+      const response = await fetch(`${basePath}/intranet`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ timestamp: new Date().toISOString() }),
@@ -126,7 +128,7 @@
       } else {
         statusDiv.style.color = '#ef4444';
         statusDiv.innerHTML = `<b>Error ${response.status}:</b> No se pudo conectar con el servicio de sincronización.`;
-        window.location.href = '/logout';
+        window.location.href = `${basePath}/logout`;
       }
     } catch (error) {
       console.error(error);
@@ -151,7 +153,7 @@
     });
 
     document.getElementById('logout-trigger').addEventListener('click', () => {
-      window.location.href = '/logout';
+      window.location.href = `${basePath}/logout`;
     });
 
     const syncBtn = document.getElementById('btn-sync');

@@ -21,10 +21,15 @@ DELTA_SEC : int = int(os.environ.get('DELTA_SEC', 10))
 def intranet_page():
     authorizator = Authorizator()
     data_json, http_code = authorizator.validate(request)
-    del authorizator
     if http_code == 200 and data_json.get('refresh') is True:
+        name = str(data_json.get('user', {}).get('full_name', ''))
+        role = str(data_json.get('user', {}).get('role', '')).lower()
+        client_data = data_json.get('client', {})
+        company = str(client_data.get('name_company', client_data.get('razon_social', '')))
 
-        response = make_response(render_template('home.html'))
+        response = make_response(render_template(
+            'home.html', name=name, role=role, company=company
+        ))
         response.set_cookie('access_token', data_json['access_token'],
                             path='/', max_age=SESSION_EXPIRED_SEC,
                             secure=True, httponly=True, samesite='Lax')
@@ -39,16 +44,12 @@ def intranet_page():
 def get_content(page_name):
     authorizator = Authorizator()
     data_auth, http_code = authorizator.validate(request)
-    del authorizator
     if http_code == 200:
         page_service = PageService()
         pagina = request.args.get('page', 1, type=int)
-        response = make_response( page_service.get_page(page_name, data_auth, page=pagina) )
-        del page_service
-        # sea auth o refresh siempre tengo que borrar la cookie y agregar las nuevos tokens
-        # si es refresh se actualizan los tokens
-        if 'refresh' in data_auth and data_auth.get('refresh') is True:
-            response.set_cookie('session', '', path='/', max_age=0)
+        response = make_response(page_service.get_page(page_name, data_auth, page=pagina))
+        # Si el token fue refrescado, actualiza las cookies.
+        if data_auth.get('refresh') is True:
             response.set_cookie('access_token', data_auth['access_token'],
                                 path='/', max_age=SESSION_EXPIRED_SEC,
                                 secure=True, httponly=True, samesite='Lax')
@@ -58,7 +59,7 @@ def get_content(page_name):
         return response, 200
     elif http_code == 401:
         return jsonify({'error': 'No autorizado'}), 401
-    else :    
+    else:
         return "Contenido no encontrado", 404
 
 @main_bp.app_errorhandler(404)

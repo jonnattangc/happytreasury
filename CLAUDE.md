@@ -11,8 +11,9 @@ Plataforma de pruebas de seguridad en **Flask** enfocada en flujos de autenticac
 
 ## Variables de Entorno (Requeridas)
 Los datos sensibles se manejan vía env vars. Claude debe usar `os.getenv()` y nunca hardcodear valores:
-- **Auth:** `AUTH_URL`, `AUTH_API_KEY`
+- **Auth:** `AUTH_URL`, `AUTH_API_KEY`, `AUTH_CLIENT_ID`
 - **Seguridad:** `SECRET_KEY_CSRF`, `CLOUDFLARE_SITE_KEY`, `CLOUDFLARE_SECRET`
+- **Despliegue:** `BASE_PATH` (default `/`)
 - **DB (MySQL):** `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD`
 
 ## Arquitectura y Estructura
