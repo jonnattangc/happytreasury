@@ -36,11 +36,11 @@ def login_page():
 def home():
     authorizator = Authorizator()
     data_json, http_code = authorizator.login(request)
-    del authorizator
     if http_code == 200:
-        name: str = str(data_json['user']['realname'])
-        role: str = str(data_json['user']['role']).lower()
-        company: str = str(data_json['client']['company'])
+        name: str = str(data_json.get('user', {}).get('full_name', ''))
+        role: str = str(data_json.get('user', {}).get('role', '')).lower()
+        client_data = data_json.get('client', {})
+        company: str = str(client_data.get('name_company', client_data.get('razon_social', '')))
         response = make_response(render_template('home.html', name=name, role=role, company=company))
         # response.set_cookie('session', '', path='/', max_age=0)
         response.set_cookie('access_token', data_json['access_token'],
@@ -83,6 +83,7 @@ def captcha():
         validation = resp.json()
         if validation.get('success'):
             return jsonify({'status': 'success', 'message': 'Verificación exitosa'})
+        logger.warning(f"Turnstile rechazado: {validation}")
         return jsonify({
             'status': 'error',
             'message': 'Verificación fallida',

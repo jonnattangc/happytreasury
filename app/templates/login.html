@@ -1,22 +1,22 @@
 {% extends "base.html" %}
 
-{% block title %}Web Tesoreria{% endblock %}
+{% block title %}Tesorería Feliz{% endblock %}
 
 {% block extra_head %}
 <link rel="preconnect" href="https://challenges.cloudflare.com" />
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/login.css">
 {% endblock %}
 
 {% block body %}
 <div class="login-card">
   <div class="brand">
-    <h1>TESORO-<span style="color:rgb(49, 105, 67)">APP</span></h1>
+    <h1>Tesorería <span style="color:rgb(49, 105, 67)">Feliz</span></h1>
     <p style="color: var(--text-muted); font-size: 0.9rem;">Bienvenido !!!</p>
   </div>
-  <form action="/" method="POST" autocomplete="on">
+  <form action="{{ config['BASE_PATH'] }}" method="POST" autocomplete="on">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-group">
       <label for="username" class="form-label">Usuario</label>
@@ -34,8 +34,18 @@
     </div>
     <div class="form-group">
       <label class="form-label">Verificación de seguridad</label>
-      <div class="cf-turnstile" data-theme="light" data-sitekey="{{ site_key }}" data-size="normal"
-        data-callback="verifyCallback"></div>
+      <div id="turnstile-widget"
+           class="cf-turnstile"
+           data-theme="light"
+           data-sitekey="{{ site_key }}"
+           data-size="normal"
+           data-callback="verifyCallback"
+           data-error-callback="errorCallback"
+           data-expired-callback="expiredCallback"></div>
+      <div id="turnstile-error" class="alert alert-warning" style="display: none; margin-top: 10px;">
+        <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">error</span>
+        <span id="turnstile-error-msg">No se pudo cargar la verificación de seguridad.</span>
+      </div>
     </div>
     <button type="submit" class="btn-submit" disabled>Acceder al Sistema</button>
   </form>
@@ -60,10 +70,34 @@
 {% block scripts %}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
+  function showTurnstileError(message) {
+    const box = document.getElementById('turnstile-error');
+    const msg = document.getElementById('turnstile-error-msg');
+    if (box && msg) {
+      msg.textContent = message;
+      box.style.display = 'block';
+    }
+  }
+
+  function hideTurnstileError() {
+    const box = document.getElementById('turnstile-error');
+    if (box) box.style.display = 'none';
+  }
+
+  function resetTurnstile() {
+    document.querySelector('.btn-submit').disabled = true;
+    if (typeof turnstile !== 'undefined') turnstile.reset();
+  }
+
   async function verifyCallback(value) {
-    if (!value) return;
+    hideTurnstileError();
+    if (!value) {
+      showTurnstileError('No se recibió respuesta de Turnstile.');
+      return;
+    }
+    const base = (window.APP_BASE_PATH || '').replace(/\/$/, '');
     try {
-      const response = await fetch('/login/captcha', {
+      const response = await fetch(`${base}/login/captcha`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: value }),
@@ -72,13 +106,24 @@
         document.querySelector('.btn-submit').disabled = false;
       } else {
         const data = await response.json();
-        throw new Error((data['errors'] || []).join(', ') || 'Fallo en verificación');
+        throw new Error((data['errors'] || []).join(', ') || data['message'] || 'Fallo en verificación');
       }
     } catch (error) {
       console.error('Servicio fallido:', error);
-      document.querySelector('.btn-submit').disabled = true;
-      if (typeof turnstile !== 'undefined') turnstile.reset();
+      showTurnstileError('Error validando el CAPTCHA: ' + error.message);
+      resetTurnstile();
     }
+  }
+
+  function errorCallback(errorCode) {
+    console.error('Turnstile error code:', errorCode);
+    showTurnstileError('No se pudo cargar la verificación de seguridad. Recarga la página.');
+    document.querySelector('.btn-submit').disabled = true;
+  }
+
+  function expiredCallback() {
+    showTurnstileError('La verificación expiró. Inténtalo de nuevo.');
+    resetTurnstile();
   }
 </script>
 {% endblock %}

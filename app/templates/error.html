@@ -3,7 +3,7 @@
 {% block title %}Error{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/error.css') }}">
+<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/error.css">
 {% endblock %}
 
 {% block body %}
@@ -11,6 +11,6 @@
   <h1>Error</h1>
   <h2>Algo salió mal</h2>
   <p>Lo sentimos, se ha producido un error inesperado. Por favor, intenta nuevamente más tarde.</p>
-  <a href="/">Volver al inicio</a>
+  <a href="{{ config['BASE_PATH'] }}">Volver al inicio</a>
 </div>
 {% endblock %}
