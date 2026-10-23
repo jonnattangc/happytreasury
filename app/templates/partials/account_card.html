@@ -1,0 +1,22 @@
+{% if account %}
+<aside class="account-card" aria-labelledby="account-card-title">
+  <div class="account-card-header">
+    <span class="account-card-icon material-symbols-outlined">account_balance</span>
+    <div>
+      <span class="account-card-kicker">Datos para transferir</span>
+      <h2 id="account-card-title">{{ account.bank }}</h2>
+    </div>
+  </div>
+  <dl class="account-card-data" data-account-data>
+    <div><dt>Titular</dt><dd>{{ account.holder_name }}</dd></div>
+    <div><dt>RUT</dt><dd>{{ account.holder_rut }}</dd></div>
+    <div><dt>Banco</dt><dd>{{ account.bank }}</dd></div>
+    <div><dt>Cuenta</dt><dd>{{ account.account_type }} N° {{ account.account_number }}</dd></div>
+    {% if account.email %}<div><dt>Correo</dt><dd>{{ account.email }}</dd></div>{% endif %}
+  </dl>
+  <button type="button" class="account-copy-btn" data-copy-account>
+    <span class="material-symbols-outlined">content_copy</span>
+    <span data-copy-account-label>Copiar datos</span>
+  </button>
+</aside>
+{% endif %}

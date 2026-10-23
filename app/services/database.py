@@ -31,7 +31,7 @@ class DatabasePool:
         self.port: int = int(os.environ.get('PORT_BD', -1))
         self.user: str = os.environ.get('USER_BD', '')
         self.password: str = os.environ.get('PASS_BD', '')
-        self.database: str = os.environ.get('SCHEMA_BD', '')
+        self.database: str = os.environ.get('SCHEMA_BD', '') or 'happytreasury'
         self.max_connections: int = max_connections
 
         self._pool: queue.Queue = queue.Queue(maxsize=max_connections)
@@ -91,8 +91,28 @@ class DatabasePool:
 
 
 @contextmanager
-def get_db_connection():
-    """Context manager que entrega una conexión del pool y la libera al terminar."""
+def get_db_connection(database: Optional[str] = None):
+    """Entrega una conexión del pool o una conexión puntual a otro esquema MySQL."""
+    default_database = DatabasePool().database
+    if database and database != default_database:
+        conn = None
+        try:
+            pool = DatabasePool()
+            conn = pymysql.connect(
+                host=pool.host,
+                port=pool.port,
+                user=pool.user,
+                password=pool.password,
+                database=database,
+                cursorclass=pymysql.cursors.DictCursor,
+                autocommit=True,
+            )
+            yield conn
+        finally:
+            if conn is not None:
+                conn.close()
+        return
+
     pool = DatabasePool()
     conn = None
     try:

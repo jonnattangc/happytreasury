@@ -138,6 +138,27 @@ h1 { font-weight: 700; color: #0f172a; }
 .spinning { animation: rotate 1s linear infinite; }
 @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+.chat-page { display: flex; flex-direction: column; height: 100%; min-height: 520px; }
+.chat-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.chat-kicker { color: #059669; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.chat-heading h1 { margin: 8px 0; }
+.chat-heading p { margin: 0; color: #64748b; }
+.chat-heading-icon { color: #10b981; font-size: 44px; }
+.chat-messages { display: flex; flex-direction: column; gap: 16px; flex: 1; overflow-y: auto; margin: 28px 0 18px; padding: 4px 8px 4px 0; }
+.chat-message { display: flex; align-items: flex-end; gap: 10px; max-width: min(760px, 90%); }
+.chat-message.user { align-self: flex-end; flex-direction: row-reverse; }
+.chat-avatar { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: white; background: linear-gradient(135deg, #10b981, #06b6d4); border-radius: 11px; }
+.chat-avatar .material-symbols-outlined { font-size: 19px; }
+.chat-bubble { padding: 13px 16px; border-radius: 16px 16px 16px 4px; background: #f0fdf4; color: #334155; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message.user .chat-bubble { border-radius: 16px 16px 4px 16px; background: #10b981; color: white; }
+.chat-form { display: flex; align-items: flex-end; gap: 12px; padding-top: 18px; border-top: 1px solid #e2e8f0; }
+.chat-form textarea { flex: 1; min-height: 48px; max-height: 130px; resize: vertical; padding: 13px 15px; border: 1px solid #cbd5e1; border-radius: 12px; font: inherit; color: #1e293b; outline: none; }
+.chat-form textarea:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12); }
+.chat-form .btn-primary-action { flex-shrink: 0; }
+.chat-form .btn-primary-action:disabled { opacity: 0.6; cursor: wait; }
+.chat-status { min-height: 20px; margin: 8px 0 0; color: #64748b; font-size: 0.82rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 .trx-table {
     width: 100%;
     border-collapse: collapse;

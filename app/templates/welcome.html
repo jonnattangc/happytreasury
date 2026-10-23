@@ -1,5 +1,13 @@
-<div class="content-section">
-    <h1>Hola 👋</h1>
-    <p>Aquí tienes un resumen de lo que ha pasado hoy en las finanzas del curso.</p>
-    <p>{{ texto }}</p>
-</div>
+<section class="content-section">
+    <div class="page-heading">
+        <span class="eyebrow">Panel de tesorería</span>
+        <h1>Resumen del curso</h1>
+        <p>Aquí tienes un resumen de lo que ha pasado hoy en las finanzas del curso.</p>
+    </div>
+    {% include "partials/account_card.html" %}
+    <div class="settings-card welcome-note">
+        <span class="material-symbols-outlined">auto_awesome</span>
+        <p>{{ texto }}</p>
+    </div>
+    {% include "partials/trx_summary.html" %}
+</section>

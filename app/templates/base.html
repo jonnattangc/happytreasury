@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f7fc">
   <title>{% block title %}App{% endblock %}</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
   <link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/base.css">
@@ -11,10 +12,10 @@
   </script>
   {% block extra_head %}{% endblock %}
   {% block extra_css %}{% endblock %}
+  <link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/refresh.css?v=20">
 </head>
 <body>
   {% block body %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>
 </html>
- 

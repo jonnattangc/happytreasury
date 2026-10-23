@@ -84,6 +84,7 @@ class Authorizator:
         if not access_token or not refresh_token:
             logging.error("Tokens ausentes")
             dataTx = {'message': 'Tokens ausentes'}
+            http_code = 401
             return dataTx, http_code
 
         refresh: bool = False

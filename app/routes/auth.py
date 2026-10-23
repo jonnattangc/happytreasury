@@ -6,6 +6,8 @@ from flask_wtf.csrf import CSRFError
 
 from extensions import csrf
 from services.authorizator import Authorizator
+from services.configuration_service import ConfigurationService
+from services.account_service import AccountService
 
 logger = logging.getLogger('HTTP')
 
@@ -41,7 +43,11 @@ def home():
         role: str = str(data_json.get('user', {}).get('role', '')).lower()
         client_data = data_json.get('client', {})
         company: str = str(client_data.get('name_company', client_data.get('razon_social', '')))
-        response = make_response(render_template('home.html', name=name, role=role, company=company))
+        machine, machine_cookie_created = ConfigurationService.machine_from_request(request)
+        response = make_response(render_template(
+            'home.html', name=name, role=role, company=company,
+            account=AccountService().get_from_auth(data_json),
+        ))
         # response.set_cookie('session', '', path='/', max_age=0)
         response.set_cookie('access_token', data_json['access_token'],
                             path='/', max_age=SESSION_EXPIRED_SEC,
@@ -49,6 +55,8 @@ def home():
         response.set_cookie('refresh_token', data_json['refresh_token'],
                             path='/', max_age=SESSION_EXPIRED_SEC,
                             secure=True, httponly=True, samesite='Lax')
+        if machine_cookie_created:
+            ConfigurationService.set_machine_cookie(response, machine)
         return response
     message: str = str(data_json.get('message', 'Error de autenticación'))
     return _render_login(error_msg=message)

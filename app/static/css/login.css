@@ -1,5 +1,5 @@
 :root {
-    --bg-gradient: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+    --bg-gradient: linear-gradient(135deg, #6450df 0%, #19c7a1 100%);
     --border-radius: 20px;
 }
 
@@ -21,8 +21,8 @@ body {
     max-width: 400px;
     padding: 40px;
     border-radius: var(--border-radius);
-    border: 2px solid rgba(16, 185, 129, 0.3);
-    box-shadow: 0 25px 50px -12px rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(115, 87, 245, 0.22);
+    box-shadow: 0 25px 50px -12px rgba(45, 41, 94, 0.2);
 }
 
 .brand {
@@ -35,7 +35,7 @@ body {
     font-size: 1.8rem;
     letter-spacing: -1px;
     margin: 0;
-    color: #10b981;
+    color: #7357f5;
 }
 
 .form-group {
@@ -59,15 +59,15 @@ body {
 .input-wrapper span {
     position: absolute;
     left: 15px;
-    color: #10b981;
+    color: #7357f5;
     font-size: 20px;
 }
 
 .form-control {
     width: 100%;
     padding: 12px 15px 12px 45px;
-    background: rgba(240, 253, 244, 0.8);
-    border: 2px solid rgba(16, 185, 129, 0.3);
+    background: #fbfbff;
+    border: 1px solid #dcdcea;
     border-radius: 12px;
     color: #1f2937;
     font-family: inherit;
@@ -76,8 +76,8 @@ body {
 
 .form-control:focus {
     outline: none;
-    border-color: #10b981;
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+    border-color: #7357f5;
+    box-shadow: 0 0 0 4px rgba(115, 87, 245, 0.12);
 }
 
 .captcha-container {
@@ -102,7 +102,7 @@ body {
 .btn-submit {
     width: 100%;
     padding: 14px;
-    background: linear-gradient(135deg, #10b981, #06b6d4);
+    background: linear-gradient(110deg, #7357f5, #9783ff);
     color: white;
     border: none;
     border-radius: 12px;
@@ -114,9 +114,9 @@ body {
 }
 
 .btn-submit:hover {
-    background: linear-gradient(135deg, #059669, #0891b2);
+    background: linear-gradient(110deg, #5d43d8, #7357f5);
     transform: translateY(-1px);
-    box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);
+    box-shadow: 0 12px 24px rgba(115, 87, 245, 0.22);
 }
 
 .alert {

@@ -5,6 +5,8 @@ import requests
 
 from services.aes_cipher import Cipher
 
+LLM_TIMEOUT_SECONDS = 60
+
 
 class LLMService:
 
@@ -16,43 +18,62 @@ class LLMService:
         self.model: str = str(os.environ.get('LLM_MODEL', 'None'))
         self.cipher: Cipher = Cipher(self.aes_key)
 
-    def get_welcome(self, question: str, data=None):
-        txt_response = 'No tengo esa respuesta'
-        context: str = (
-            "Eres el Tesorero del curso tercero básico del Colegio Saint Peter's, "
-            "el curso tiene 40 alumnos. Utilizas el archivo excel para mantener actualizada "
-            "la información de tesorería. Los 40 alumnos están en la Hoja Cuotas en la columna A "
-            "desde la fila 2 a la 41, las columnas B a la K son los 10 meses que se deben pagar las cuotas, "
-            "de Marzo a Diciembre. Cada celda corresponde al pago del mes para el alumno. "
-            "La Columna M es el resumen de los 10 meses del alumno. Cada celda vacía significa mes no pagado "
-            "para el alumno. Responde con un tono divertido, amable, preciso y corto."
+    def _course_context(self) -> str:
+        return (
+            "Eres tesorero del curso. No inventes nombres, pagos, montos ni fechas que no estén disponibles. "
+            "Si la pregunta requiere datos que no tienes, dilo claramente y pide la información necesaria."
         )
+
+    def ask(self, question: str, data=None, history=None):
+        txt_response = 'No tengo esa respuesta'
+        context = self._course_context()
+        history_lines = []
+        for item in (history or [])[-10:]:
+            if not isinstance(item, dict):
+                continue
+            role = 'Persona' if item.get('role') == 'user' else 'Asistente'
+            content = str(item.get('content', '')).strip()
+            if content:
+                history_lines.append(f'{role}: {content[:2000]}')
+        # se agrega la historia al prompt
+        history_text = '\n'.join(history_lines)
+
+        prompt = (
+            'Responde la siguiente pregunta de la persona usuaria. '
+            'Usa el historial solo para mantener la continuidad de la conversación.\n'
+        )
+        if history_text:
+            prompt += f'Historial reciente:\n{history_text}\n\n'
+        prompt += f'Pregunta actual: {question}'
         data_question = {
             'type': 'clear',
             'data': {
-                'prompt': 'respondeme en español el siguiente mensaje: ' + question,
-                'asistantType': context
+                'prompt': prompt,
+                'assistantType': context,
+                'useRAG': True,
+                'systemId' : '11111111-1111-4111-8111-111111111111' #'b7f5ce21-677b-4d24-bf23-62224233dbac',
             }
         }
 
         url_question: str = f"{self.url}/{self.name}/{self.model}"
         logging.info("URL : " + url_question)
-
+        logging.info(f" Question: {str(data_question)}")
         try:
             headers = {'Content-Type': 'application/json', 'x-api-key': str(self.x_api_key)}
             response = requests.post(
                 url_question,
                 data=json.dumps(data_question),
                 headers=headers,
-                timeout=20,
+                timeout=LLM_TIMEOUT_SECONDS,
             )
             response.raise_for_status()
             data_response = response.json()
-            if 'result' in data_response:
-                txt_response = str(data_response['result'])
+            result_value = data_response.get('result', data_response.get('answer'))
+            if result_value is not None and str(result_value).strip():
+                txt_response = str(result_value)
                 logging.info("Response Status Read: " + txt_response)
             else:
-                logging.error("Respuesta LLM sin campo 'result': %s", data_response)
+                logging.error("Respuesta LLM sin contenido reconocible: %s", data_response)
         except requests.exceptions.Timeout:
             logging.error("ERROR Llamando a API: timeout")
         except requests.exceptions.ConnectionError:
@@ -65,3 +86,6 @@ class LLMService:
             logging.error(f"ERROR inesperado en LLM: {e}")
 
         return txt_response
+
+    def get_welcome(self, question: str, data=None):
+        return self.ask(question, data=data)

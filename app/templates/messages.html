@@ -1,3 +1,59 @@
-<div id="miContenedor" class="spinner-container">
-    <div class="loading">Cargando...</div>
+<section class="content-section">
+    <div class="page-heading">
+        <span class="eyebrow">Comunicación</span>
+        <h1>Avisos</h1>
+        <p>Todo lo importante del curso, en un mismo lugar. Hay {{ unread_count }} sin leer.</p>
     </div>
+    <div class="notices-toolbar">
+        <span class="notices-summary">{{ notices|length }} aviso{{ '' if notices|length == 1 else 's' }} en total</span>
+        <button type="button" class="btn-primary-action notices-read-all" data-mark-all-notices
+            {% if unread_count == 0 %}disabled{% endif %}>
+            <span class="material-symbols-outlined">done_all</span>
+            <span>Marcar todos como leídos</span>
+        </button>
+    </div>
+    {% if notices %}
+    <div class="notices-table-wrap">
+        <table class="notices-table">
+            <thead>
+                <tr>
+                    <th>Aviso</th>
+                    <th>Detalle</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                    <th>Leído</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for notice in notices %}
+                <tr class="{% if not notice.is_read %}notice-unread{% endif %}">
+                    <td><strong>{{ notice.title }}</strong></td>
+                    <td>{{ notice.message }}</td>
+                    <td>{{ notice.created_at }}</td>
+                    <td>
+                        <span class="notice-status {% if notice.is_read %}read{% else %}unread{% endif %}">
+                            {% if notice.is_read %}Leído{% else %}Sin leer{% endif %}
+                        </span>
+                    </td>
+                    <td class="notice-read-cell">
+                        <label class="toggle" title="{% if notice.is_read %}Leído{% else %}Marcar como leído{% endif %}">
+                            <input type="checkbox" data-mark-notice="{{ notice.id }}"
+                                aria-label="Marcar «{{ notice.title }}» como leído"
+                                {% if notice.is_read %}checked disabled{% endif %}>
+                            <span class="toggle-track"></span>
+                        </label>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div id="miContenedor" class="empty-state settings-card">
+        <div>
+            <span class="material-symbols-outlined">campaign</span>
+            <p>No hay avisos por ahora.</p>
+        </div>
+    </div>
+    {% endif %}
+</section>

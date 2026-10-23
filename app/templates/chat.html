@@ -1,0 +1,36 @@
+<section class="chat-page">
+    <div class="chat-heading">
+        <div>
+            <span class="chat-kicker">Asistente de tesorería</span>
+            <h1>Chat del curso</h1>
+            <p>Haz preguntas sobre cuotas, pagos y la organización de la tesorería.</p>
+        </div>
+        <span class="material-symbols-outlined chat-heading-icon">forum</span>
+    </div>
+
+    <div id="chat-messages" class="chat-messages" aria-live="polite">
+        <div class="chat-message assistant">
+            <div class="chat-avatar"><span class="material-symbols-outlined">smart_toy</span></div>
+            <div class="chat-bubble">¡Hola! Puedo ayudarte con preguntas sobre la tesorería del curso. ¿Qué necesitas saber?</div>
+        </div>
+    </div>
+
+    <form id="chat-form" class="chat-form">
+        <label class="sr-only" for="chat-input">Escribe tu pregunta</label>
+        <textarea id="chat-input" rows="1" maxlength="2000"
+            placeholder="Escribe tu pregunta..." required></textarea>
+        <button id="chat-submit" class="btn-primary-action" type="submit">
+            <span class="material-symbols-outlined">send</span>
+            <span>Enviar</span>
+        </button>
+    </form>
+    <p id="chat-status" class="chat-status" role="status"></p>
+</section>
+
+<div id="chat-processing-modal" class="chat-processing-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="chat-processing-label">
+    <div class="chat-processing-card">
+        <div class="chat-processing-spinner" aria-hidden="true"></div>
+        <p id="chat-processing-label" class="chat-processing-label" role="status" aria-live="polite">procesando texto</p>
+        <small>Estamos preparando tu respuesta · puede tardar hasta 60 segundos</small>
+    </div>
+</div>

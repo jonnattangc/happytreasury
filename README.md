@@ -184,6 +184,24 @@ Estos son los valores que necesitas configurar:
 | `AUTH_URL` | Dirección donde se verifica tu usuario |
 | `AUTH_API_KEY` | Clave para comunicarse con el servicio |
 | `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD` | Datos de conexión a la base de datos |
+| `MACHINE_COOKIE_MAX_AGE` | Duración de la identidad del navegador en segundos (opcional) |
+
+La configuración de cada tenant se almacena en MySQL en la base de datos
+`happytreasury`, tabla `configuration`, usando `(tenant_uid, machine_hash)` como
+clave única. `machine` contiene en JSON un identificador aleatorio persistente
+del navegador y metadatos del dispositivo; `data` contiene la configuración y
+`version` controla sus versiones. Para instalaciones existentes, ejecuta una
+vez `scripts/migrate_configuration_machine.sql` antes de desplegar la nueva
+versión. Las filas anteriores quedan como configuración inicial para cada
+navegador nuevo.
+
+- `GET /configuration`: devuelve la configuración del tenant y navegador autenticados.
+- `PUT /configuration`: guarda `{"configuration": {...}}` para ese tenant y navegador; requiere rol administrador.
+
+Los avisos se almacenan en `happytreasury.notices`, también aislados por
+`tenant_uid` y `machine_hash`. `GET /notices` devuelve la tabla de avisos y su
+contador de pendientes; `PUT /notices/read-all` marca como leídos todos los
+avisos de la máquina actual.
 
 ---
 

@@ -1,15 +1,16 @@
 <aside id="sidebar">
   <div class="sidebar-header">
-    <span class="nav-text"
-      style="font-weight: 800; font-size: 1.2rem; letter-spacing: -0.5px; color: var(--primary);">
-      Tesorería <span style="color:rgb(37, 87, 45)">Feliz</span>
-    </span>
-    <button id="sidebar-toggle-btn" style="background:none; border:none; color:rgb(17, 81, 18); cursor:pointer;">
-      <span class="material-symbols-outlined">side_navigation</span>
+    <div class="brand-lockup">
+      <span class="brand-mark"><span class="material-symbols-outlined">account_balance_wallet</span></span>
+      <span class="brand-copy"><span class="brand-name">Tesorería</span><span class="brand-subtitle">Feliz</span></span>
+    </div>
+    <button id="sidebar-toggle-btn" aria-label="Contraer menú" title="Contraer menú">
+      <span class="material-symbols-outlined">left_panel_close</span>
     </button>
   </div>
 
   <nav class="nav-menu">
+    <div class="sidebar-label">Espacio de trabajo</div>
     <div class="nav-item active" data-view="welcome">
       <span class="material-symbols-outlined">explore</span>
       <span class="nav-text">Bienvenida</span>
@@ -20,11 +21,15 @@
     </div>
     <div class="nav-item" data-view="messages">
       <span class="material-symbols-outlined">chat_bubble</span>
-      <span class="nav-text">Avisos</span>
+      <span class="nav-text">Avisos<sup id="notices-badge" class="notice-badge" hidden>0</sup></span>
     </div>
     <div class="nav-item" data-view="stats">
-      <span class="material-symbols-outlined">query_stats</span>
-      <span class="nav-text">Estadísticas</span>
+      <span class="material-symbols-outlined">table_chart</span>
+      <span class="nav-text">Planilla</span>
+    </div>
+    <div class="nav-item" data-view="chat">
+      <span class="material-symbols-outlined">forum</span>
+      <span class="nav-text">Chat <span class="nav-badge">experimental</span></span>
     </div>
     {% if role == 'admin' %}
       <div class="nav-item" data-view="settings">
