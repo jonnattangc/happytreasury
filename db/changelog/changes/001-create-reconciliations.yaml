@@ -1,0 +1,92 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-reconciliations
+      author: jonnattan
+      comment: Solicitudes de conciliación de cartolas bancarias (PDF en S3, procesadas vía Kafka).
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: reconciliations
+      changes:
+        - createTable:
+            tableName: reconciliations
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: tenant_uid
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: original_filename
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sha256
+                  type: CHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: size_bytes
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: s3_bucket
+                  type: VARCHAR(255)
+              - column:
+                  name: s3_key
+                  type: VARCHAR(1024)
+              - column:
+                  name: status
+                  type: ENUM('pending','uploaded','processing','reconciled','error')
+                  defaultValue: pending
+                  constraints:
+                    nullable: false
+              - column:
+                  name: error_detail
+                  type: VARCHAR(1024)
+              - column:
+                  name: result
+                  type: JSON
+              - column:
+                  name: requested_by
+                  type: VARCHAR(255)
+              - column:
+                  name: created_at
+                  type: DATETIME
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: DATETIME
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: processed_at
+                  type: DATETIME
+        - addUniqueConstraint:
+            tableName: reconciliations
+            columnNames: tenant_uid, sha256
+            constraintName: uq_reconciliations_tenant_sha
+        - createIndex:
+            tableName: reconciliations
+            indexName: ix_reconciliations_tenant_created
+            columns:
+              - column:
+                  name: tenant_uid
+              - column:
+                  name: created_at
+      rollback:
+        - dropTable:
+            tableName: reconciliations

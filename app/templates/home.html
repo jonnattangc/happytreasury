@@ -538,6 +538,7 @@
   const CAMPOS_MODAL_OCULTOS = new Set([
     'client_id', 'name_origen_raw', 'id', 'metadata', 'md5sum', 'idMsg', 'id_msg',
     'created_at', 'createdAt', 'updated_at', 'updatedAt',
+    'reconciliation_status', 'reconciliation_id', 'conciliacion', 'trx_type',
   ]);
 
   function formatearFechaModal(rawDate) {
@@ -589,7 +590,7 @@
       if (formateado === '') return;
 
       const fila = document.createElement('div');
-      fila.className = 'trx-detail-row trx-detail-wide';
+      fila.className = 'trx-detail-row';
       const etiqueta = document.createElement('span');
       etiqueta.textContent = etiquetaCampoExtra(clave);
       const valorEl = document.createElement('strong');
@@ -682,11 +683,39 @@
       }
     }
 
+    mostrarConciliacionModal(row.dataset);
     renderizarCamposExtra(row.dataset.raw);
 
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
     modal.classList.add('active');
+  }
+
+  function mostrarConciliacionModal(datos) {
+    const estadoEl = document.getElementById('trx-detail-reconciliation');
+    if (!estadoEl) return;
+    const conciliada = datos.reconciliationStatus === 'reconciled';
+    estadoEl.textContent = conciliada ? 'Conciliado con la cartola' : 'No conciliado';
+    estadoEl.classList.toggle('conciliada', conciliada);
+    estadoEl.classList.toggle('no-conciliada', !conciliada);
+    estadoEl.closest('[data-field]').hidden = false;
+
+    // Fecha y archivo solo si se conoce la conciliación (las Trx de un tenant ajeno o sin vínculo no los traen).
+    const fechaEl = document.getElementById('trx-detail-reconciliation-date');
+    const fecha = conciliada && datos.reconciliationDate ? formatearFechaModal(datos.reconciliationDate) : '';
+    fechaEl.textContent = fecha;
+    fechaEl.closest('[data-field]').hidden = !(conciliada && campoModalTieneValor(fecha));
+
+    const enlace = document.getElementById('trx-detail-reconciliation-file');
+    const idConciliacion = conciliada ? (datos.reconciliationId || '') : '';
+    if (idConciliacion) {
+      enlace.href = `${basePath}/conciliaciones/${encodeURIComponent(idConciliacion)}/archivo`;
+      document.getElementById('trx-detail-reconciliation-file-name').textContent =
+        datos.reconciliationFile || `Conciliación ${idConciliacion}`;
+    } else {
+      enlace.removeAttribute('href');
+    }
+    enlace.closest('[data-field]').hidden = !idConciliacion;
   }
 
   function cerrarModalTransaccion() {
@@ -739,6 +768,114 @@
     const solicitud = colaGuardadoConfiguracion.then(guardar, guardar);
     colaGuardadoConfiguracion = solicitud.catch(() => {});
     return solicitud;
+  }
+
+  function mostrarEstadoConciliacion(texto, tipo = '') {
+    const status = document.getElementById('conciliacion-status');
+    if (!status) return;
+    status.className = `configuration-status ${tipo}`.trim();
+    status.textContent = texto;
+  }
+
+  function solicitarClaveMaestra() {
+    const archivo = document.getElementById('conciliacion-archivo');
+    if (!archivo?.files?.length) {
+      mostrarEstadoConciliacion('Selecciona un archivo PDF', 'error');
+      return;
+    }
+    if (!archivo.files[0].name.toLowerCase().endsWith('.pdf')) {
+      mostrarEstadoConciliacion('El archivo debe ser PDF', 'error');
+      return;
+    }
+    mostrarEstadoConciliacion('');
+    const modal = document.getElementById('clave-maestra-modal');
+    const error = document.getElementById('clave-maestra-error');
+    if (!modal) return;
+    if (error) error.textContent = '';
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    document.getElementById('clave-maestra-input')?.focus();
+  }
+
+  function abrirModalCartola(fila) {
+    const modal = document.getElementById('cartola-pdf-modal');
+    const visor = document.getElementById('cartola-pdf-visor');
+    if (!modal || !visor || !fila.dataset.verCartola) return;
+    document.getElementById('cartola-pdf-titulo').textContent = fila.dataset.nombreCartola || 'Cartola';
+    visor.src = `${basePath}/conciliaciones/${encodeURIComponent(fila.dataset.verCartola)}/ver`;
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    modal.querySelector('[data-cerrar-cartola]')?.focus();
+  }
+
+  function cerrarModalCartola() {
+    const modal = document.getElementById('cartola-pdf-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden', 'true');
+    const visor = document.getElementById('cartola-pdf-visor');
+    if (visor) visor.src = 'about:blank';
+  }
+
+  function cerrarModalClaveMaestra() {
+    const modal = document.getElementById('clave-maestra-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden', 'true');
+    const input = document.getElementById('clave-maestra-input');
+    if (input) input.value = '';
+  }
+
+  let conciliacionEnCurso = false;
+
+  async function enviarConciliacion() {
+    if (conciliacionEnCurso) return;
+    const form = document.getElementById('conciliacion-form');
+    const input = document.getElementById('clave-maestra-input');
+    const error = document.getElementById('clave-maestra-error');
+    const boton = document.querySelector('[data-autorizar-conciliacion]');
+    const clave = input?.value || '';
+    if (!form) return;
+    if (!clave) {
+      if (error) error.textContent = 'Ingresa la clave maestra';
+      input?.focus();
+      return;
+    }
+
+    const body = new FormData(form);
+    body.append('clave_maestra', clave);
+    conciliacionEnCurso = true;
+    if (boton) boton.disabled = true;
+    if (error) error.textContent = 'Enviando...';
+
+    try {
+      const response = await fetch(`${basePath}/conciliaciones`, { method: 'POST', body });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401 && result.sesion) {
+        window.location.href = `${basePath}/logout`;
+        return;
+      }
+      if (response.status === 401) {
+        if (error) error.textContent = result.error || 'Clave maestra incorrecta';
+        input.value = '';
+        input.focus();
+        return;
+      }
+      cerrarModalClaveMaestra();
+      if (!response.ok) {
+        mostrarEstadoConciliacion(result.error || `Error HTTP ${response.status}`, 'error');
+        return;
+      }
+      await pageLoad('settings');
+      // pageLoad reemplaza el contenido tras la animación del spinner (300 ms).
+      setTimeout(() => mostrarEstadoConciliacion('Cartola enviada a conciliar', 'success'), 350);
+    } catch (e) {
+      cerrarModalClaveMaestra();
+      mostrarEstadoConciliacion(`No se pudo enviar la cartola: ${e.message}`, 'error');
+    } finally {
+      conciliacionEnCurso = false;
+      if (boton) boton.disabled = false;
+    }
   }
 
   async function enviarPreguntaChat(event) {
@@ -913,6 +1050,10 @@
 
     document.getElementById('main-content').addEventListener('submit', (e) => {
       if (e.target.id === 'chat-form') enviarPreguntaChat(e);
+      if (e.target.id === 'conciliacion-form') {
+        e.preventDefault();
+        solicitarClaveMaestra();
+      }
       if (e.target.id === 'trx-filters') {
         e.preventDefault();
         const form = e.target;
@@ -935,6 +1076,17 @@
       }
       if (e.target.closest('[data-close-trx-modal]')) {
         cerrarModalTransaccion();
+      }
+      if (e.target.closest('[data-cerrar-clave-maestra]') || e.target.id === 'clave-maestra-modal') {
+        cerrarModalClaveMaestra();
+      }
+      if (e.target.closest('[data-autorizar-conciliacion]')) {
+        enviarConciliacion();
+      }
+      const filaCartola = e.target.closest('tr[data-ver-cartola]');
+      if (filaCartola) abrirModalCartola(filaCartola);
+      if (e.target.closest('[data-cerrar-cartola]') || e.target.id === 'cartola-pdf-modal') {
+        cerrarModalCartola();
       }
       const modalTrx = document.getElementById('trx-detail-modal');
       if (modalTrx && e.target === modalTrx) {
@@ -959,6 +1111,16 @@
       if (e.key === 'Escape') {
         cerrarModalTransaccion();
         ocultarModalAvisos();
+        cerrarModalClaveMaestra();
+        cerrarModalCartola();
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('tr[data-ver-cartola]')) {
+        e.preventDefault();
+        abrirModalCartola(e.target);
+      }
+      if (e.key === 'Enter' && e.target.id === 'clave-maestra-input') {
+        e.preventDefault();
+        enviarConciliacion();
       }
     });
 

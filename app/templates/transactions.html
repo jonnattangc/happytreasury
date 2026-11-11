@@ -65,9 +65,9 @@
             data-trx-type="{{ trx.trx_type or '' }}"
             data-name-origen="{{ trx.name_origen or '' }}"
             data-name-origen-raw="{{ trx.name_origen_raw or '' }}"
-            data-rut-origen="{{ trx.rut_origen or '' }}"
+            data-rut-origen="{{ '---' if trx.es_saliente else (trx.rut_origen or '') }}"
             data-account-origen="{{ trx.account_origin or trx.account_origen or '' }}"
-            data-bank-origin="{{ trx.bank_origin or '' }}"
+            data-bank-origin="{{ 'TENPO' if trx.es_saliente else (trx.bank_origin or '') }}"
             data-name-destino="{{ trx.name_destino or trx.destino or trx.name_destination or '' }}"
             data-rut-destino="{{ trx.rut_destino or '' }}"
             data-account-destino="{{ trx.account_dest or trx.account_destino or '' }}"
@@ -76,6 +76,10 @@
             data-amount="{{ trx.amount or 0 }}"
             data-date="{{ trx.date_trx.isoformat() if trx.date_trx and trx.date_trx.isoformat is defined else (trx.date_trx or '') }}"
             data-type="{{ 'enviada' if trx.es_saliente else 'recibida' }}"
+            data-reconciliation-status="{{ trx.reconciliation_status or 'unreconciled' }}"
+            data-reconciliation-id="{{ trx.conciliacion.id if trx.conciliacion else '' }}"
+            data-reconciliation-file="{{ trx.conciliacion.archivo if trx.conciliacion else '' }}"
+            data-reconciliation-date="{{ trx.conciliacion.fecha if trx.conciliacion else '' }}"
             data-raw="{{ trx._raw_json | forceescape }}"
             role="button"
             tabindex="0"
@@ -94,8 +98,9 @@
                 {% endif %}
                 {{ trx.name_origen }}
             </td>
-            <td>{{ trx.rut_origen }}</td>
-            <td>{{ trx.bank_origin }}</td>
+            {# Enviadas por el tesorero: siempre salen de la cuenta Tenpo y no se muestra RUT. #}
+            <td>{{ '---' if trx.es_saliente else trx.rut_origen }}</td>
+            <td>{{ 'TENPO' if trx.es_saliente else trx.bank_origin }}</td>
             <td class="trx-amount">{% if trx.amount is not none %}${{ '{:,}'.format(trx.amount | int).replace(',', '.') }}{% endif %}</td>
             <td class="trx-date">{% if trx.date_trx and trx.date_trx.strftime is defined %}{{ trx.date_trx.strftime('%d-%m-%Y') }} <small>{{ trx.date_trx.strftime('%H:%M') }}</small>{% elif trx.date_trx %}{{ trx.date_trx }}{% endif %}</td>
         </tr>
@@ -135,62 +140,85 @@
             <button type="button" class="trx-modal-close" data-close-trx-modal aria-label="Cerrar detalle">×</button>
         </div>
         <div class="trx-modal-body" id="trx-detail-body">
-            <div class="trx-detail-row" data-field="type">
-                <span>Dirección</span>
-                <strong id="trx-detail-direction">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="nameOrigen">
-                <span>Origen / Depositante</span>
-                <strong id="trx-detail-name-origen">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="nameOrigenRaw">
-                <span>Origen real</span>
-                <strong id="trx-detail-name-origen-raw">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="rutOrigen">
-                <span>RUT origen</span>
-                <strong id="trx-detail-rut-origen">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="accountOrigen">
-                <span>Cuenta origen</span>
-                <strong id="trx-detail-account-origen">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="bankOrigin">
-                <span>Banco origen</span>
-                <strong id="trx-detail-bank-origin">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="nameDestino">
-                <span>Destino</span>
-                <strong id="trx-detail-name-destino">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="rutDestino">
-                <span>RUT destino</span>
-                <strong id="trx-detail-rut-destino">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="accountDestino">
-                <span>Cuenta destino</span>
-                <strong id="trx-detail-account-destino">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="bankDestino">
-                <span>Banco destino</span>
-                <strong id="trx-detail-bank-destino">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="amount">
-                <span>Monto</span>
-                <strong id="trx-detail-amount">—</strong>
-            </div>
-            <div class="trx-detail-row" data-field="date">
-                <span>Fecha</span>
-                <strong id="trx-detail-date">—</strong>
-            </div>
-            <div class="trx-detail-row trx-detail-wide" data-field="comment">
-                <span>Comentario</span>
-                <strong id="trx-detail-comment">—</strong>
-            </div>
-            <div class="trx-detail-extra" id="trx-detail-extra" hidden>
-                <h3>Otros datos</h3>
-                <div class="trx-detail-extra-list" id="trx-detail-extra-list"></div>
-            </div>
+            <section class="trx-detail-section" aria-labelledby="trx-detail-section-mov">
+                <h3 id="trx-detail-section-mov">Movimiento</h3>
+                <div class="trx-detail-row" data-field="type">
+                    <span>Dirección</span>
+                    <strong id="trx-detail-direction">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="nameOrigen">
+                    <span>Origen / Depositante</span>
+                    <strong id="trx-detail-name-origen">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="nameOrigenRaw">
+                    <span>Destino Depósito</span>
+                    <strong id="trx-detail-name-origen-raw">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="rutOrigen">
+                    <span>RUT origen</span>
+                    <strong id="trx-detail-rut-origen">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="accountOrigen">
+                    <span>Cuenta origen</span>
+                    <strong id="trx-detail-account-origen">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="bankOrigin">
+                    <span>Banco origen</span>
+                    <strong id="trx-detail-bank-origin">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="nameDestino">
+                    <span>Destino</span>
+                    <strong id="trx-detail-name-destino">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="rutDestino">
+                    <span>RUT destino</span>
+                    <strong id="trx-detail-rut-destino">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="accountDestino">
+                    <span>Cuenta destino</span>
+                    <strong id="trx-detail-account-destino">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="bankDestino">
+                    <span>Banco destino</span>
+                    <strong id="trx-detail-bank-destino">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="amount">
+                    <span>Monto</span>
+                    <strong id="trx-detail-amount">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="date">
+                    <span>Fecha</span>
+                    <strong id="trx-detail-date">—</strong>
+                </div>
+                <div class="trx-detail-row trx-detail-wide" data-field="comment">
+                    <span>Comentario</span>
+                    <strong id="trx-detail-comment">—</strong>
+                </div>
+                <div class="trx-detail-extra" id="trx-detail-extra" hidden>
+                    <div class="trx-detail-extra-list" id="trx-detail-extra-list"></div>
+                </div>
+            </section>
+            <section class="trx-detail-section" aria-labelledby="trx-detail-section-conc">
+                <h3 id="trx-detail-section-conc">Conciliación</h3>
+                <div class="trx-detail-row" data-field="reconciliation">
+                    <span>Estado</span>
+                    <strong id="trx-detail-reconciliation" class="trx-conciliacion">—</strong>
+                </div>
+                <div class="trx-detail-row" data-field="reconciliationDate">
+                    <span>Conciliado el</span>
+                    <strong id="trx-detail-reconciliation-date">—</strong>
+                </div>
+                <div class="trx-detail-row trx-detail-wide" data-field="reconciliationFile">
+                    <span>Cartola</span>
+                    <strong>
+                        <a id="trx-detail-reconciliation-file" class="trx-cartola-link" href="#" download
+                           target="_blank" rel="noopener">
+                            <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                            <span id="trx-detail-reconciliation-file-name">—</span>
+                        </a>
+                    </strong>
+                </div>
+            </section>
         </div>
         <div class="trx-modal-actions">
             <button type="button" class="btn-primary-action" data-close-trx-modal>

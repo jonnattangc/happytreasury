@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from services.account_service import AccountService
+from services.configuration_service import ConfigurationService
+from services.conciliation_service import ConciliacionService
 from services.database import get_db_connection
 
 # date_trx se registra en hora local del negocio, no en UTC.
@@ -70,6 +72,20 @@ class TransactionService:
         row['_raw_json'] = TransactionService._serializar_fila_raw(row)
         return row
 
+    @staticmethod
+    def _agregar_conciliacion(rows: list[dict], data) -> None:
+        """Agrega a cada fila 'conciliacion' (id, archivo, fecha) si fue conciliada contra una cartola."""
+        ids = {row.get('reconciliation_id') for row in rows if row.get('reconciliation_id')}
+        conciliaciones = {}
+        if ids:
+            try:
+                tenant_uuid = ConfigurationService.tenant_uid_from_auth(data)
+                conciliaciones = ConciliacionService().por_ids(tenant_uuid, ids)
+            except Exception as e:
+                logging.error(f"ERROR al cargar conciliaciones de Trx: {e}")
+        for row in rows:
+            row['conciliacion'] = conciliaciones.get(row.get('reconciliation_id'))
+
     def get_transacciones(
         self,
         page: int = 1,
@@ -118,6 +134,7 @@ class TransactionService:
                     cursor.execute(sql_data, tuple(parametros + [per_page, offset]))
                     rows = cursor.fetchall()
 
+            self._agregar_conciliacion(rows, data)
             total_paginas = max(1, math.ceil(total / per_page))
             return {
                 'transactions': [self._normalizar_movimiento(row) for row in rows],

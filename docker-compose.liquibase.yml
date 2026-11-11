@@ -1,0 +1,27 @@
+# Migraciones de BD con Liquibase (one-off):
+#   docker compose -f docker-compose.liquibase.yml run --rm liquibase
+# Otra acción (ej. status, rollback-count 1): ACCION_LIQUIBASE="status" en el env.
+services:
+    liquibase:
+      image: public.ecr.aws/liquibase/liquibase:4.33.0  # misma imagen oficial, publicada también en ECR Public
+      env_file:
+        - ../envs/happytreasury.env
+      environment:
+        - INSTALL_MYSQL=true
+      volumes:
+        - ./db/changelog:/liquibase/changelog:ro
+      networks:
+        - db-net
+      entrypoint: ["/bin/sh", "-c"]
+      command:
+        - >-
+          exec /liquibase/docker-entrypoint.sh
+          --search-path=/liquibase/changelog
+          --changelog-file=db.changelog-master.yaml
+          --url="jdbc:mysql://$$HOST_BD:$$PORT_BD/happytreasury"
+          --username="$$USER_BD"
+          --password="$$PASS_BD"
+          $${ACCION_LIQUIBASE:-update}
+          -DtrxSchema="$${SCHEMA_BD:-happytreasury}"
+networks:
+  db-net:

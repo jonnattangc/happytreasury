@@ -6,6 +6,7 @@ from services.llm_service import LLMService
 from services.configuration_service import ConfigurationService
 from services.notice_service import NoticeService
 from services.account_service import AccountService
+from services.conciliation_service import ConciliacionService
 
 
 class PageService:
@@ -44,12 +45,20 @@ class PageService:
         elif page_name == "settings":
             tenant_uuid = ConfigurationService.tenant_uid_from_auth(data_auth)
             configuration = {}
+            conciliaciones = []
             if tenant_uuid:
                 try:
                     configuration = ConfigurationService().get(tenant_uuid, machine)
                 except Exception as error:
                     logging.error(f"ERROR cargando configuración: {error}")
-            return render_template("settings.html", data=data_auth, configuration=configuration)
+                try:
+                    conciliaciones = ConciliacionService().listar(tenant_uuid)
+                except Exception as error:
+                    logging.error(f"ERROR cargando conciliaciones: {error}")
+            return render_template(
+                "settings.html", data=data_auth, configuration=configuration,
+                conciliaciones=conciliaciones,
+            )
         elif page_name == "welcome":
             llm_service = LLMService()
             data_trx = llm_service.get_welcome(question="hola, como va renato", data=data_auth)

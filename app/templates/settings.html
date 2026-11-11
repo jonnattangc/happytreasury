@@ -20,18 +20,94 @@
                 <span class="toggle-track"></span>
             </label>
         </div>
-        <div class="settings-row">
-            <span>Sincronización automática</span>
-            <label class="toggle">
-                <input id="setting-automatic-sync" data-setting-key="automatic_sync"
-                    type="checkbox" {% if configuration.get('automatic_sync', true) %}checked{% endif %}>
-                <span class="toggle-track"></span>
-            </label>
-        </div>
     </div>
 
     <div style="margin-top: 20px;">
         <span>Los cambios se guardan automáticamente.</span>
         <span id="configuration-status" class="configuration-status" role="status" aria-live="polite"></span>
+    </div>
+
+    <div class="settings-card conciliacion-card">
+        <h3>Conciliación</h3>
+        <p class="conciliacion-intro">Sube la cartola bancaria en PDF para conciliarla con las transacciones.</p>
+        <form id="conciliacion-form" class="conciliacion-form" enctype="multipart/form-data" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input id="conciliacion-archivo" name="archivo" type="file" accept="application/pdf,.pdf"
+                aria-label="Cartola bancaria en PDF">
+            <button type="submit" class="btn-primary-action conciliacion-enviar">
+                <span class="material-symbols-outlined">upload_file</span>
+                <span>Enviar a conciliar</span>
+            </button>
+        </form>
+        <span id="conciliacion-status" class="configuration-status" role="status" aria-live="polite"></span>
+
+        {% if conciliaciones %}
+        <div class="notices-table-wrap conciliacion-tabla-wrap">
+            <table id="conciliacion-lista" class="notices-table conciliacion-tabla">
+                <thead>
+                    <tr>
+                        <th>Archivo</th>
+                        <th>Fecha</th>
+                        <th>Estado</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for conciliacion in conciliaciones %}
+                    <tr{% if conciliacion.tiene_archivo %} class="conciliacion-fila" data-ver-cartola="{{ conciliacion.id }}"
+                        data-nombre-cartola="{{ conciliacion.archivo }}" role="button" tabindex="0"
+                        aria-label="Ver cartola {{ conciliacion.archivo }}"{% endif %}>
+                        <td>
+                            <strong>{{ conciliacion.archivo }}</strong>
+                            <div class="conciliacion-meta">{{ conciliacion.tamano_kb }} KB{% if conciliacion.solicitado_por %} · {{ conciliacion.solicitado_por }}{% endif %}</div>
+                        </td>
+                        <td>{{ conciliacion.creado }}</td>
+                        <td><span class="estado-badge {{ conciliacion.estado }}">{{ conciliacion.estado_texto }}</span></td>
+                        <td>{{ conciliacion.detalle or (('Procesada ' ~ conciliacion.procesado) if conciliacion.procesado else '—') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="conciliacion-vacia">Aún no hay cartolas conciliadas.</p>
+        {% endif %}
+    </div>
+
+    <div id="cartola-pdf-modal" class="notice-modal" hidden aria-hidden="true" role="dialog"
+        aria-modal="true" aria-labelledby="cartola-pdf-titulo">
+        <div class="notice-modal-card cartola-pdf-card">
+            <h2 id="cartola-pdf-titulo" class="cartola-pdf-titulo">Cartola</h2>
+            <iframe id="cartola-pdf-visor" class="cartola-pdf-visor" title="Cartola conciliada"></iframe>
+            <div class="notice-modal-actions">
+                <button type="button" class="btn-primary-action" data-cerrar-cartola>
+                    <span>Cerrar</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="clave-maestra-modal" class="notice-modal" hidden aria-hidden="true" role="dialog"
+        aria-modal="true" aria-labelledby="clave-maestra-titulo">
+        <div class="notice-modal-card clave-maestra-card">
+            <div class="notice-modal-header">
+                <div>
+                    <span class="eyebrow">Autorización</span>
+                    <h2 id="clave-maestra-titulo">Clave maestra</h2>
+                </div>
+                <button type="button" class="notice-modal-close" data-cerrar-clave-maestra aria-label="Cancelar">×</button>
+            </div>
+            <p class="notice-modal-intro">Ingresa la clave maestra para autorizar el envío de la cartola.</p>
+            <input id="clave-maestra-input" class="clave-maestra-input" type="password"
+                autocomplete="off" aria-label="Clave maestra">
+            <span id="clave-maestra-error" class="configuration-status error" role="alert"></span>
+            <div class="notice-modal-actions clave-maestra-acciones">
+                <button type="button" class="btn-secundario" data-cerrar-clave-maestra>Cancelar</button>
+                <button type="button" class="btn-primary-action" data-autorizar-conciliacion>
+                    <span class="material-symbols-outlined">lock_open</span>
+                    <span>Autorizar</span>
+                </button>
+            </div>
+        </div>
     </div>
 </div>

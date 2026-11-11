@@ -1,0 +1,44 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-add-trx-reconciliation-status
+      author: jonnattan
+      # Trx vive en el esquema SCHEMA_BD (parámetro trxSchema); se citan los nombres
+      # porque el esquema puede contener guiones.
+      objectQuotingStrategy: QUOTE_ALL_OBJECTS
+      comment: Estado de conciliación por transacción; por defecto "No Conciliada" (unreconciled).
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                schemaName: ${trxSchema}
+                tableName: Trx
+                columnName: reconciliation_status
+      changes:
+        - addColumn:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            columns:
+              - column:
+                  name: reconciliation_status
+                  type: ENUM('unreconciled','reconciled')
+                  defaultValue: unreconciled
+                  constraints:
+                    nullable: false
+        - createIndex:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            indexName: ix_trx_reconciliation_status
+            columns:
+              - column:
+                  name: client_id
+              - column:
+                  name: reconciliation_status
+      rollback:
+        - dropIndex:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            indexName: ix_trx_reconciliation_status
+        - dropColumn:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            columnName: reconciliation_status

@@ -1,6 +1,9 @@
 import logging
 import os
-from flask import Blueprint, render_template, make_response, request, jsonify
+from urllib.parse import quote
+from flask import Blueprint, render_template, make_response, request, jsonify, redirect
+
+from flask_wtf.csrf import CSRFError
 
 from extensions import csrf
 from services.authorizator import Authorizator
@@ -11,6 +14,9 @@ from services.llm_service import LLMService
 from services.configuration_service import ConfigurationService
 from services.notice_service import NoticeService
 from services.account_service import AccountService
+from services.conciliation_service import (
+    ConciliacionService, ConciliacionDuplicada, ConciliacionNoConfigurada,
+)
 
 
 logger = logging.getLogger('HTTP')
@@ -281,6 +287,116 @@ def chat():
                             path='/', max_age=SESSION_EXPIRED_SEC + DELTA_SEC,
                             secure=True, httponly=True, samesite='Lax')
     return response
+
+@main_bp.post('/conciliaciones')
+def solicitar_conciliacion():
+    # Sin @csrf.exempt: el formulario envía csrf_token.
+    authorizator = Authorizator()
+    data_auth, http_code = authorizator.validate(request)
+    if http_code != 200:
+        return jsonify({'error': 'No autorizado', 'sesion': True}), 401 if http_code == 401 else http_code
+
+    tenant_uuid = _tenant_uuid(data_auth)
+    if not tenant_uuid:
+        return jsonify({'error': 'El tenant no tiene un tenant_uid válido'}), 422
+
+    if not ConciliacionService.validar_clave(request.form.get('clave_maestra', '')):
+        logger.warning(f'Clave maestra inválida al subir cartola (tenant={tenant_uuid})')
+        return jsonify({'error': 'Clave maestra incorrecta'}), 401
+
+    archivo = request.files.get('archivo')
+    if archivo is None or not archivo.filename:
+        return jsonify({'error': 'Selecciona un archivo PDF'}), 400
+    if not archivo.filename.lower().endswith('.pdf'):
+        return jsonify({'error': 'El archivo debe ser PDF'}), 400
+    contenido = archivo.read()
+    if not contenido.startswith(b'%PDF-'):
+        return jsonify({'error': 'El archivo no es un PDF válido'}), 400
+
+    usuario = data_auth.get('user') or {}
+    try:
+        resultado = ConciliacionService().solicitar(
+            tenant_uuid, archivo.filename, contenido,
+            usuario=str(usuario.get('username') or usuario.get('full_name') or ''),
+        )
+    except ConciliacionDuplicada:
+        return jsonify({'error': 'Esta cartola ya fue enviada a conciliar'}), 409
+    except ConciliacionNoConfigurada:
+        logger.error('Conciliación sin configurar: faltan variables de S3 o Kafka')
+        return jsonify({'error': 'La conciliación no está disponible'}), 503
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 422
+    except Exception:
+        logger.exception('No se pudo registrar la solicitud de conciliación')
+        return jsonify({'error': 'No se pudo registrar la solicitud'}), 500
+
+    response = jsonify(resultado)
+    if data_auth.get('refresh') is True:
+        response.set_cookie('access_token', data_auth['access_token'],
+                            path='/', max_age=SESSION_EXPIRED_SEC,
+                            secure=True, httponly=True, samesite='Lax')
+        response.set_cookie('refresh_token', data_auth['refresh_token'],
+                            path='/', max_age=SESSION_EXPIRED_SEC + DELTA_SEC,
+                            secure=True, httponly=True, samesite='Lax')
+    return response, 202
+
+
+@main_bp.get('/conciliaciones/<int:id_conciliacion>/archivo')
+def descargar_cartola(id_conciliacion: int):
+    authorizator = Authorizator()
+    data_auth, http_code = authorizator.validate(request)
+    if http_code != 200:
+        return jsonify({'error': 'No autorizado'}), 401 if http_code == 401 else http_code
+    tenant_uuid = _tenant_uuid(data_auth)
+    if not tenant_uuid:
+        return jsonify({'error': 'El tenant no tiene un tenant_uid válido'}), 422
+    try:
+        url = ConciliacionService().url_descarga(tenant_uuid, id_conciliacion)
+    except Exception:
+        logger.exception(f'No se pudo generar la descarga de la cartola {id_conciliacion}')
+        return jsonify({'error': 'No se pudo descargar la cartola'}), 503
+    if not url:
+        return jsonify({'error': 'Cartola no encontrada'}), 404
+    response = redirect(url, code=302)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@main_bp.get('/conciliaciones/<int:id_conciliacion>/ver')
+def ver_cartola(id_conciliacion: int):
+    """Entrega el PDF inline (mismo origen) para mostrarlo en el modal de Ajustes."""
+    authorizator = Authorizator()
+    data_auth, http_code = authorizator.validate(request)
+    if http_code != 200:
+        return jsonify({'error': 'No autorizado'}), 401 if http_code == 401 else http_code
+    tenant_uuid = _tenant_uuid(data_auth)
+    if not tenant_uuid:
+        return jsonify({'error': 'El tenant no tiene un tenant_uid válido'}), 422
+    try:
+        cartola = ConciliacionService().obtener_pdf(tenant_uuid, id_conciliacion)
+    except Exception:
+        logger.exception(f'No se pudo leer la cartola {id_conciliacion}')
+        return jsonify({'error': 'No se pudo abrir la cartola'}), 503
+    if not cartola:
+        return jsonify({'error': 'Cartola no encontrada'}), 404
+    nombre, contenido = cartola
+    response = make_response(contenido)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = f"inline; filename*=UTF-8''{quote(nombre)}"
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@main_bp.app_errorhandler(413)
+def archivo_muy_grande(e):
+    return jsonify({'error': 'El archivo supera el tamaño máximo permitido'}), 413
+
+
+@main_bp.app_errorhandler(CSRFError)
+def csrf_invalido(e):
+    return jsonify({'error': 'Sesión del formulario expirada, recarga la página'}), 400
+
 
 @main_bp.app_errorhandler(404)
 def not_found(e):

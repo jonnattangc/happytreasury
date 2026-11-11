@@ -44,6 +44,56 @@ export PASS_BD="contraseña_bd"
 export SCHEMA_BD="nombre_base_datos"
 ```
 
+Para la conciliación de cartolas (Ajustes → Conciliación):
+
+```bash
+export CLAVE_MAESTRA_CONCILIACION="clave_que_autoriza_subir_cartolas"
+export S3_BUCKET_CONCILIACION="bucket-cartolas"
+export S3_PREFIX_CONCILIACION="happytreasury/contiliacionesfiles"   # carpeta dentro del bucket
+export AWS_REGION="us-east-1"
+export AWS_ACCESS_KEY_ID="..."
+export AWS_SECRET_ACCESS_KEY="..."
+export S3_ENDPOINT_URL=""                      # opcional (MinIO)
+export KAFKA_BOOTSTRAP_SERVERS="kafka:9092"
+export KAFKA_TOPIC_PREFIX="happytreasury"         # un tópico dedicado por tipo: <prefijo>.<tipo>
+# Conciliar publica en happytreasury.conciliar (KAFKA_TOPIC_CONCILIAR lo reemplaza)
+# Opcionales: KAFKA_SECURITY_PROTOCOL, KAFKA_SASL_MECHANISM, KAFKA_SASL_USERNAME,
+# KAFKA_SASL_PASSWORD, KAFKA_TIMEOUT_SEG (15), CONCILIACION_WORKERS (2), CONCILIACION_MAX_MB (10)
+```
+
+### Conciliador (consumer de Kafka)
+
+`conciliador/` es un programa aparte, con su propio contenedor. Consume `happytreasury.conciliar`, descarga la cartola desde S3 y concilia sus movimientos contra `Trx` del tenant. Un movimiento concilia según lo que traiga la cartola (y en ambos casos la dirección cargo/abono debe coincidir):
+- **Con hora y RUT:** monto + RUT + fecha/hora (±5 min).
+- **Sin hora ni RUT (ej. Tenpo):** monto + fecha (la Trx el mismo día o el siguiente) + nombre igual, comparando ambos lados en minúsculas, sin espacios y sin caracteres raros (`Enrique Andres Garay Cabezas` = `Enrique Andresgaraycabezas`). Si no hay nombre exacto, se acepta uno parecido con similitud Levenshtein ≥ 90 % (`CONCILIACION_SIMILITUD_NOMBRE`); el exacto siempre tiene prioridad y el par queda con criterio `monto_fecha_nombre_aprox`.
+- **Cargos** (`trx_type` enviada, con `name_origen = "Tenpo"` porque el banco no informa el destinatario): monto + fecha; al conciliar se reemplaza "Tenpo" por el destinatario de la cartola. Si hay varios del mismo monto el mismo día, manda el `date_trx` de la Trx (el orden del PDF no se usa).
+- **Nombre:** en todo movimiento conciliado (abono o cargo), `Trx.name_origen` queda igual al nombre de la cartola.
+
+Cada `Trx` se identifica por `md5sum`.
+
+Los movimientos "Ganancia diaria" se descartan. Las Trx conciliadas quedan con `reconciliation_status = 'reconciled'`, y el resumen se guarda en `reconciliations.result`.
+
+```bash
+cd conciliador && docker compose up -d --build
+```
+
+Variables propias (opcionales): `KAFKA_GROUP_ID_CONCILIADOR` (default `conciliador`), `CONCILIACION_TOLERANCIA_MIN` (5), `CONCILIACION_DIAS_SIN_HORA` (1), `CONCILIACION_SIMILITUD_NOMBRE` (0.9), `CONCILIACION_IGNORAR` (`ganancia diaria`, separados por coma), `CONCILIACION_NOMBRE_ENVIADA` (`tenpo`), `CONCILIACION_MAX_INTENTOS` (3), `LOG_LEVEL`. Usa además las mismas variables de BD, S3 y Kafka de la app. Tests: `python -m unittest discover -s tests -t .` dentro de `conciliador/`.
+
+Diagnóstico: el log muestra una línea por movimiento (conciliado o no) y, para los no conciliados, las Trx del mismo monto a ±3 días con el motivo por el que no calzaron (fecha fuera de ventana, nombre distinto, dirección, ya conciliada, etc.). Para volver a procesar una cartola ya registrada:
+
+```bash
+docker exec conciliador-happytreasury python reprocesar.py <id_conciliacion>
+docker exec -e LOG_LEVEL=DEBUG conciliador-happytreasury python reprocesar.py <id_conciliacion>   # además lista cada movimiento leído
+```
+
+### Migraciones de base de datos (Liquibase)
+
+Los cambios de esquema están en `db/changelog/` (YAML) y se aplican con:
+
+```bash
+docker compose -f docker-compose.liquibase.yml run --rm liquibase
+```
+
 ### Paso 3: Inicia la aplicación
 
 ```bash

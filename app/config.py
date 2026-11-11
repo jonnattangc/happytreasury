@@ -9,6 +9,8 @@ class Config:
     CF_SECRET: str = os.environ.get('CLOUDFLARE_SECRET')
     CF_SITE_KEY: str = os.environ.get('CLOUDFLARE_SITE_KEY')
     BASE_PATH: str = os.environ.get('BASE_PATH', '/')
+    # Límite de subida (cartolas PDF de conciliación).
+    MAX_CONTENT_LENGTH: int = int(os.environ.get('CONCILIACION_MAX_MB', 10)) * 1024 * 1024
 
     CORS_ORIGINS: list = [
         "https://dev.jonnattan.com",

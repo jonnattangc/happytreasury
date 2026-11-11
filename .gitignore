@@ -212,3 +212,6 @@ __marimo__/
 
 # Scripts SQL locales (no se respaldan en el repositorio)
 *.sql
+
+# Cartolas reales (datos personales)
+conciliador/*.pdf

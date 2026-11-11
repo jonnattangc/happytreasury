@@ -1,0 +1,66 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-add-trx-reconciliation-id
+      author: jonnattan
+      # Trx vive en el esquema SCHEMA_BD (parámetro trxSchema). Sin FK: reconciliations está en
+      # otro esquema (happytreasury).
+      objectQuotingStrategy: QUOTE_ALL_OBJECTS
+      comment: Conciliación (reconciliations.id) que dejó la transacción como conciliada.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                schemaName: ${trxSchema}
+                tableName: Trx
+                columnName: reconciliation_id
+      changes:
+        - addColumn:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            columns:
+              - column:
+                  name: reconciliation_id
+                  type: BIGINT
+                  constraints:
+                    nullable: true
+        - createIndex:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            indexName: ix_trx_reconciliation_id
+            columns:
+              - column:
+                  name: reconciliation_id
+      rollback:
+        - dropIndex:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            indexName: ix_trx_reconciliation_id
+        - dropColumn:
+            schemaName: ${trxSchema}
+            tableName: Trx
+            columnName: reconciliation_id
+
+  - changeSet:
+      id: 004-backfill-trx-reconciliation-id
+      author: jonnattan
+      comment: >
+        Vincula las Trx ya conciliadas antes de existir reconciliation_id, usando los pares
+        guardados en reconciliations.result (si una Trx aparece en varias, gana la más reciente).
+        JSON_TABLE entrega utf8mb4_0900_ai_ci y Trx usa utf8mb4_unicode_ci: se fuerza la collation.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: >
+              UPDATE `${trxSchema}`.`Trx` t
+              JOIN (
+                SELECT j.md5sum, MAX(r.id) AS id
+                FROM `happytreasury`.`reconciliations` r,
+                     JSON_TABLE(r.result, '$.pares[*]' COLUMNS (md5sum VARCHAR(64) PATH '$.md5sum')) j
+                WHERE r.status = 'reconciled' AND j.md5sum IS NOT NULL
+                GROUP BY j.md5sum
+              ) p ON t.md5sum = p.md5sum COLLATE utf8mb4_unicode_ci
+              SET t.reconciliation_id = p.id
+              WHERE t.reconciliation_status = 'reconciled' AND t.reconciliation_id IS NULL
+      rollback:
+        - sql:
+            sql: SELECT 1
