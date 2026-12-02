@@ -18,10 +18,19 @@ def create_app() -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
 
+    from flask import request
+    from services.audit_service import AuditoriaService
+
     # CSP en todas las respuestas
     @app.after_request
     def add_security_headers(response):
         response.headers['Content-Security-Policy'] = app.config['CSP_POLICY']
+        return response
+
+    # Auditoría de páginas navegadas y acciones (ingresos/salidas se registran en auth).
+    @app.after_request
+    def registrar_auditoria(response):
+        AuditoriaService.registrar_desde_respuesta(request, response)
         return response
 
     return app

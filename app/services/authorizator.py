@@ -29,7 +29,8 @@ class Authorizator:
         """Verifica que existan la URL, API key y client-id."""
         return not self.url_auth or not self.api_key or not self.client_id
 
-    def login(self, request) -> tuple:
+    def login(self, request, username: str = None) -> tuple:
+        """Login en sec-api; `username` reemplaza al del formulario (ej. usuario "tercero")."""
         m1 = time.monotonic()
         dataTx = {'message': 'NOK'}
         http_code = 500
@@ -39,7 +40,7 @@ class Authorizator:
             return dataTx, http_code
 
         request_tx = {
-            'username': request.form.get('username'),
+            'username': username or request.form.get('username'),
             'password': request.form.get('password')
         }
         logging.info(f"Request: usuario: {request_tx['username']} - password: **********")

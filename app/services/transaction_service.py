@@ -2,7 +2,7 @@ import json
 import logging
 import math
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from services.account_service import AccountService
@@ -17,8 +17,14 @@ TRX_CLIENT_ID = os.getenv('TRX_CLIENT_ID', '2').strip()
 # Valores de Trx.trx_type que identifican una transferencia saliente; el resto
 # (rx, recibida o vacío) se considera recibida.
 TIPOS_SALIENTES = ('enviada', 'tx')
+# Movimientos que no son transferencias pero sí suman al saldo de la cuenta: saldo de apertura
+# (Liquibase) y ganancia diaria mensual (conciliador). No cuentan como "recibidas".
+TIPO_APERTURA = 'apertura'
+TIPO_GANANCIA = 'ganancia'
 NOMBRE_TESORERO = 'Tesorero'
-SQL_ES_RECIBIDA = "LOWER(TRIM(COALESCE(trx_type, 'rx'))) NOT IN ('enviada', 'tx')"
+_SQL_TIPO = "LOWER(TRIM(COALESCE(trx_type, 'rx')))"
+SQL_ES_ENVIADA = f"{_SQL_TIPO} IN ('enviada', 'tx')"
+SQL_ES_RECIBIDA = f"{_SQL_TIPO} NOT IN ('enviada', 'tx', '{TIPO_APERTURA}', '{TIPO_GANANCIA}')"
 
 
 class TransactionService:
@@ -163,12 +169,15 @@ class TransactionService:
         # Una columna de cantidad y otra de monto por cada (período, dirección).
         columnas, limites = [], []
         for periodo, inicio in desde.items():
-            for direccion, condicion in (('rx', SQL_ES_RECIBIDA), ('tx', f"NOT ({SQL_ES_RECIBIDA})")):
+            for direccion, condicion in (('rx', SQL_ES_RECIBIDA), ('tx', SQL_ES_ENVIADA)):
                 if inicio is not None:
                     condicion = f"{condicion} AND date_trx >= %s"
                     limites += [inicio, inicio]
                 columnas.append(f"COALESCE(SUM(CASE WHEN {condicion} THEN 1 ELSE 0 END), 0) AS {periodo}_{direccion}_cantidad")
                 columnas.append(f"COALESCE(SUM(CASE WHEN {condicion} THEN amount END), 0) AS {periodo}_{direccion}_monto")
+        # Ajustes del saldo (histórico): saldo de apertura y ganancia diaria.
+        for tipo in (TIPO_APERTURA, TIPO_GANANCIA):
+            columnas.append(f"COALESCE(SUM(CASE WHEN {_SQL_TIPO} = '{tipo}' THEN amount END), 0) AS ajuste_{tipo}")
 
         sql_resumen = f"SELECT {', '.join(columnas)} FROM Trx {where_cliente}"
         sql_ultima = (
@@ -182,6 +191,11 @@ class TransactionService:
                 resumen = cursor.fetchone() or {}
                 cursor.execute(sql_ultima, tuple(parametros))
                 ultima = cursor.fetchone()
+                try:
+                    ganancia_estimada = self._estimar_ganancia(cursor, where_cliente, parametros, ahora.date())
+                except Exception as error:
+                    logging.error(f"ERROR estimando ganancia: {error}")
+                    ganancia_estimada = None
 
         def totales(periodo: str, direccion: str) -> dict:
             return {
@@ -204,8 +218,90 @@ class TransactionService:
             for periodo in desde
         }
         resultado['enviadas'] = resultado['total']['enviadas']
-        # Total del curso: lo recibido menos lo enviado.
-        resultado['saldo'] = resultado['total']['monto'] - resultado['enviadas']['monto']
+        resultado['apertura'] = int(resumen.get(f'ajuste_{TIPO_APERTURA}') or 0)
+        resultado['ganancias'] = int(resumen.get(f'ajuste_{TIPO_GANANCIA}') or 0)
+        # Saldo de la cuenta: apertura + lo recibido + ganancias - lo enviado (igual que el banco).
+        resultado['saldo'] = (resultado['apertura'] + resultado['total']['monto'] + resultado['ganancias']
+                              - resultado['enviadas']['monto'])
+        resultado['ganancia_estimada'] = ganancia_estimada
         resultado['ultima'] = ultima
         resultado['ahora'] = ahora.isoformat()
         return resultado
+
+    @staticmethod
+    def simular_ganancia(saldo_inicial: int, tasa_diaria: float, movimientos_por_dia: dict,
+                         desde: date, hasta: date) -> int:
+        """Ganancia acumulada de desde a hasta (inclusive): cada día rinde tasa_diaria sobre el
+        saldo del cierre del día anterior; luego se suman la ganancia y los movimientos del día."""
+        saldo, total, dia = saldo_inicial, 0, desde
+        while dia <= hasta:
+            ganancia = round(saldo * tasa_diaria) if saldo > 0 else 0
+            total += ganancia
+            saldo += ganancia + int(movimientos_por_dia.get(dia, 0))
+            dia += timedelta(days=1)
+        return total
+
+    def _estimar_ganancia(self, cursor, where_cliente: str, parametros: list, hoy: date) -> dict | None:
+        """Ganancia diaria aún no conciliada: desde el día siguiente a la última ganancia de cartola
+        hasta hoy, con la tasa implícita de ese último día. None si no hay ganancias conciliadas."""
+        cursor.execute(
+            f"SELECT amount, metadata FROM Trx {self._con_condicion(where_cliente, f'{_SQL_TIPO} = %s')} "
+            "ORDER BY date_trx DESC, id DESC LIMIT 1",
+            tuple(parametros + [TIPO_GANANCIA]),
+        )
+        fila = cursor.fetchone()
+        dias = {}
+        if fila:
+            metadata = fila.get('metadata')
+            try:
+                metadata = json.loads(metadata) if isinstance(metadata, (str, bytes)) else metadata
+            except ValueError:
+                metadata = None
+            dias = (metadata or {}).get('dias') or {}
+        if not dias:
+            return None
+        ultimo_dia = max(dias)
+        ganancia_ultimo_dia = int(dias[ultimo_dia])
+        ultimo = date.fromisoformat(ultimo_dia)
+        if ultimo >= hoy:
+            return None
+
+        # Saldo al cierre del día anterior al último: todo lo previo a ese día, más la ganancia de los
+        # días anteriores del mismo mes (la Trx mensual está fechada al final del mes).
+        signo = f"CASE WHEN {SQL_ES_ENVIADA} THEN -amount ELSE amount END"
+        inicio_ultimo = datetime.combine(ultimo, datetime.min.time())
+        cursor.execute(
+            f"SELECT COALESCE(SUM({signo}), 0) AS saldo FROM Trx "
+            f"{self._con_condicion(where_cliente, 'date_trx < %s')}",
+            tuple(parametros + [inicio_ultimo]),
+        )
+        saldo_previo = int((cursor.fetchone() or {}).get('saldo') or 0) + int(fila['amount'] or 0) - ganancia_ultimo_dia
+        if saldo_previo <= 0 or ganancia_ultimo_dia <= 0:
+            return None
+        tasa = ganancia_ultimo_dia / saldo_previo
+
+        # Saldo al cierre del último día y movimientos posteriores, por día.
+        fin_ultimo = inicio_ultimo + timedelta(days=1)
+        cursor.execute(
+            f"SELECT COALESCE(SUM({signo}), 0) AS saldo FROM Trx "
+            f"{self._con_condicion(where_cliente, 'date_trx < %s')}",
+            tuple(parametros + [fin_ultimo]),
+        )
+        saldo_cierre = int((cursor.fetchone() or {}).get('saldo') or 0)
+        cursor.execute(
+            f"SELECT DATE(date_trx) AS dia, COALESCE(SUM({signo}), 0) AS neto FROM Trx "
+            f"{self._con_condicion(where_cliente, 'date_trx >= %s')} GROUP BY DATE(date_trx)",
+            tuple(parametros + [fin_ultimo]),
+        )
+        movimientos = {f['dia']: int(f['neto'] or 0) for f in cursor.fetchall() if f.get('dia')}
+
+        desde = ultimo + timedelta(days=1)
+        monto = self.simular_ganancia(saldo_cierre, tasa, movimientos, desde, hoy)
+        return {
+            'monto': monto,
+            'desde': desde.isoformat(),
+            'hasta': hoy.isoformat(),
+            'dias': (hoy - desde).days + 1,
+            'tasa_diaria': tasa,
+            'ultimo_conciliado': ultimo_dia,
+        }

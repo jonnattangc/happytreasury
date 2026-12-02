@@ -3,7 +3,7 @@
 {% block title %}Tesorería Feliz{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/home.css">
+<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/home.css?v=5">
 {% endblock %}
 
 {% block body %}
@@ -29,6 +29,14 @@
         <div class="welcome-copy">
           <span class="eyebrow">Panel de tesorería</span>
           <h1>Hola, {{ name }} <span class="wave" aria-hidden="true">👋</span></h1>
+          {% if apoderado and apoderado.alumnos %}
+          <p id="apoderado-info" class="apoderado-info" data-parentesco="{{ apoderado.parentesco }}">
+            {{ apoderado.parentesco | capitalize }} de:
+            {% for alumno in apoderado.alumnos %}
+            <strong class="apoderado-alumno" data-alumno-id="{{ alumno.id }}" data-curso="{{ alumno.curso }}">{{ alumno.nombre }}</strong>{% if alumno.curso %} <span class="apoderado-curso">{{ alumno.curso }}</span>{% endif %}{% if not loop.last %}, {% endif %}
+            {% endfor %}
+          </p>
+          {% endif %}
           <p>Todo lo que necesitas para llevar las finanzas del curso con claridad, en un solo lugar.</p>
           <div class="welcome-status"><span class="status-check material-symbols-outlined">check_circle</span> Tu espacio está listo</div>
         </div>
@@ -128,6 +136,20 @@
 
   const basePath = (window.APP_BASE_PATH || '').replace(/\/$/, '');
 
+  // Registra en auditoría acciones que ocurren solo en el navegador. No bloquea ni falla la UI.
+  function registrarAuditoria(evento, detalle = {}) {
+    try {
+      fetch(`${basePath}/auditoria/evento`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evento, detalle }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (error) {
+      console.warn('No se pudo registrar el evento de auditoría', error);
+    }
+  }
+
   async function loadTransaccionPage(page, search = '', tipo = '', perPage = 20) {
     const container = document.getElementById('dynamic-container');
     const spinner = document.getElementById('spinner-overlay');
@@ -148,6 +170,26 @@
     } catch (error) {
       ocultarSpinner(spinner, () => {
         container.innerHTML = `<h1>Error</h1><p style="color:#ef4444;">Error de paginación: ${error}</p>`;
+      });
+    }
+  }
+
+  async function loadAuditoriaPage(page, perPage = 10) {
+    const container = document.getElementById('dynamic-container');
+    const spinner = document.getElementById('spinner-overlay');
+    spinner.classList.add('active');
+    try {
+      const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+      const response = await fetch(`${basePath}/get_content/auditoria?${params.toString()}`);
+      if (!response.ok) {
+        if (response.status === 401) { window.location.href = `${basePath}/logout`; return; }
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const html = await response.text();
+      ocultarSpinner(spinner, () => { container.innerHTML = html; });
+    } catch (error) {
+      ocultarSpinner(spinner, () => {
+        container.innerHTML = `<h1>Error</h1><p style="color:#ef4444;">Error cargando auditoría: ${error}</p>`;
       });
     }
   }
@@ -346,6 +388,7 @@
       return;
     }
     content.replaceChildren(crearTablaAvisos(notices));
+    registrarAuditoria('ver_avisos', { no_leidos: unreadCount });
     modal.hidden = false;
     modal.classList.add('active');
     modal.setAttribute('aria-hidden', 'false');
@@ -467,6 +510,31 @@
       saldo.textContent = formatoMonto.format(resumen.saldo);
       saldo.classList.toggle('negativo', resumen.saldo < 0);
     }
+    // Explica qué suma el saldo además de recibido − enviado.
+    const saldoDetalle = contenedor.querySelector('[data-trx-saldo-detalle]');
+    if (saldoDetalle) {
+      const partes = [];
+      if (resumen.apertura) partes.push(`saldo inicial ${formatoMonto.format(resumen.apertura)}`);
+      if (resumen.ganancias) partes.push(`ganancias ${formatoMonto.format(resumen.ganancias)}`);
+      saldoDetalle.textContent = partes.length
+        ? `recibido − enviado + ${partes.join(' + ')}`
+        : 'recibido menos enviado';
+    }
+    // Ganancia diaria aún no conciliada (desde la última cartola procesada hasta hoy).
+    const estimado = contenedor.querySelector('[data-trx-ganancia-estimada]');
+    const estimadoTexto = contenedor.querySelector('[data-trx-ganancia-estimada-texto]');
+    const ganancia = resumen.ganancia_estimada;
+    if (estimado && estimadoTexto) {
+      if (ganancia && ganancia.monto > 0 && typeof resumen.saldo === 'number') {
+        const [, mes, dia] = ganancia.desde.split('-');
+        estimadoTexto.textContent =
+          `+ ${formatoMonto.format(ganancia.monto)} de ganancia estimada desde el ${dia}-${mes} ` +
+          `(${ganancia.dias} días sin cartola) · saldo estimado ${formatoMonto.format(resumen.saldo + ganancia.monto)}`;
+        estimado.hidden = false;
+      } else {
+        estimado.hidden = true;
+      }
+    }
 
     const ultima = resumen.ultima;
     const origen = contenedor.querySelector('[data-trx-last-origin]');
@@ -518,9 +586,11 @@
       await navigator.clipboard.writeText(texto);
       label.textContent = '¡Copiado!';
       button.classList.add('copied');
+      registrarAuditoria('copiar_cuenta', { resultado: 'ok' });
     } catch (error) {
       console.error('No se pudieron copiar los datos de la cuenta', error);
       label.textContent = 'No se pudo copiar';
+      registrarAuditoria('copiar_cuenta', { resultado: 'error' });
     }
     setTimeout(() => {
       label.textContent = 'Copiar datos';
@@ -685,6 +755,17 @@
 
     mostrarConciliacionModal(row.dataset);
     renderizarCamposExtra(row.dataset.raw);
+
+    let md5sum = '';
+    try { md5sum = JSON.parse(row.dataset.raw || '{}').md5sum || ''; } catch (error) { md5sum = ''; }
+    registrarAuditoria('ver_movimiento', {
+      tipo: type,
+      nombre: nameOrigen,
+      monto: amount,
+      fecha: row.dataset.date || '',
+      md5sum,
+      conciliacion: row.dataset.reconciliationId || '',
+    });
 
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
@@ -994,6 +1075,14 @@
     if (syncBtn) syncBtn.addEventListener('click', callBackendService);
 
     document.getElementById('main-content').addEventListener('click', (e) => {
+      const auditBtn = e.target.closest('.page-btn[data-audit-page]');
+      if (auditBtn) {
+        if (!auditBtn.disabled) {
+          loadAuditoriaPage(parseInt(auditBtn.dataset.auditPage, 10), parseInt(auditBtn.dataset.perPage || '10', 10));
+        }
+        return;
+      }
+
       const btn = e.target.closest('.page-btn[data-page]');
       if (btn && !btn.disabled) {
         loadTransaccionPage(
@@ -1040,6 +1129,10 @@
     });
 
     document.getElementById('main-content').addEventListener('change', (e) => {
+      if (e.target.id === 'audit-per-page') {
+        loadAuditoriaPage(1, parseInt(e.target.value, 10));
+        return;
+      }
       const setting = e.target.closest('[data-setting-key]');
       if (!setting) return;
       if (setting.matches('[data-setting-key="dark_mode"]')) {

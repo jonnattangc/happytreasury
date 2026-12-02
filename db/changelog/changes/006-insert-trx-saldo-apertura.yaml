@@ -1,0 +1,34 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-insert-trx-saldo-apertura
+      author: jonnattan
+      comment: >
+        Saldo de apertura de la cuenta Tenpo del curso (client_id 2) al 31/12/2025: 1.189.090.
+        Cartola dic-2025: saldo disponible 1.189.942 al 07/01/2026, menos la ganancia diaria del
+        01 al 06/01/2026 (6 x 142). Es una Trx trx_type 'apertura', ya conciliada, para que el saldo
+        de la app (recibidas + apertura + ganancias - enviadas) coincida con el del banco. El
+        conciliador omite la ganancia diaria de días anteriores o iguales a esta fecha.
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: >
+              SELECT COUNT(*) FROM `${trxSchema}`.`Trx`
+              WHERE client_id = 2 AND md5sum = MD5('apertura:2')
+      changes:
+        - sql:
+            splitStatements: false
+            sql: >
+              INSERT INTO `${trxSchema}`.`Trx`
+                (metadata, name_origen, amount, comment, date_trx, md5sum, created_at, client_id,
+                 trx_type, reconciliation_status, reconciliation_id)
+              VALUES (
+                JSON_OBJECT('origen', 'liquibase', 'tipo', 'saldo_apertura',
+                            'fuente', 'cartola dic-2025: saldo 1.189.942 al 07/01/2026 - ganancia 01-06/01 (852)'),
+                'Saldo de apertura', 1189090, 'Saldo de la cuenta al 31/12/2025',
+                '2025-12-31 23:59:59', MD5('apertura:2'), NOW(), 2,
+                'apertura', 'reconciled', NULL
+              )
+      rollback:
+        - sql:
+            sql: DELETE FROM `${trxSchema}`.`Trx` WHERE client_id = 2 AND md5sum = MD5('apertura:2')

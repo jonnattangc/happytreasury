@@ -1,0 +1,72 @@
+<section class="content-section trx-section audit-section">
+    <div class="page-heading">
+        <span class="eyebrow">Seguridad</span>
+        <h1>Auditoría</h1>
+        <p>Ingresos de apoderados, páginas navegadas y acciones realizadas en el sistema, de la más reciente a la más antigua.</p>
+    </div>
+
+    <div class="audit-toolbar">
+        <span class="audit-total">{{ data.total }} registro{{ '' if data.total == 1 else 's' }}</span>
+        <label class="trx-page-size" for="audit-per-page">
+            <span>Mostrar</span>
+            <select id="audit-per-page" name="per_page">
+                {% for tamano in tamanos %}
+                <option value="{{ tamano }}"{% if data.por_pagina == tamano %} selected{% endif %}>{{ tamano }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+
+    {% if data.error %}
+    <div class="alert alert-warning">No fue posible cargar la auditoría.</div>
+    {% endif %}
+
+    <div class="audit-table-wrap">
+    <table class="trx-table audit-table">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Apoderado</th>
+                <th>Página / acción</th>
+                <th>Detalle</th>
+                <th>IP</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for registro in data.registros %}
+            <tr class="audit-row audit-{{ registro.event_type }}">
+                <td class="trx-date">{% if registro.created_at %}{{ registro.created_at.strftime('%d-%m-%Y') }} <small>{{ registro.created_at.strftime('%H:%M:%S') }}</small>{% endif %}</td>
+                <td><span class="audit-badge audit-badge-{{ registro.event_type }}">{{ registro.tipo_texto }}</span></td>
+                <td>
+                    {% if registro.user_name %}<div class="audit-user">{{ registro.user_name }}</div>{% endif %}
+                    {% if registro.rut %}<small class="audit-rut">{{ registro.rut }}</small>{% endif %}
+                    {% if not registro.user_name and not registro.rut %}<small class="audit-rut">—</small>{% endif %}
+                </td>
+                <td>{{ registro.description }}{% if registro.http_status and registro.http_status >= 400 %} <small class="audit-status">HTTP {{ registro.http_status }}</small>{% endif %}</td>
+                <td class="audit-detail" title="{{ registro.detalle_texto }}">{{ registro.detalle_texto }}</td>
+                <td class="audit-ip">{{ registro.ip or '' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="audit-empty">Aún no hay registros de auditoría.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <div class="pagination-controls">
+        <button class="page-btn" aria-label="Página anterior"
+            {% if data.pagina <= 1 %}disabled{% endif %}
+            data-audit-page="{{ data.pagina - 1 }}"
+            data-per-page="{{ data.por_pagina }}">
+            <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+        <span>Página {{ data.pagina }} de {{ data.total_paginas }}</span>
+        <button class="page-btn" aria-label="Página siguiente"
+            {% if data.pagina >= data.total_paginas %}disabled{% endif %}
+            data-audit-page="{{ data.pagina + 1 }}"
+            data-per-page="{{ data.por_pagina }}">
+            <span class="material-symbols-outlined">chevron_right</span>
+        </button>
+    </div>
+</section>

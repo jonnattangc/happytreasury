@@ -31,6 +31,12 @@
       <span class="material-symbols-outlined">forum</span>
       <span class="nav-text">Chat <span class="nav-badge">experimental</span></span>
     </div>
+    {% if es_auditor %}
+      <div class="nav-item" data-view="auditoria">
+        <span class="material-symbols-outlined">policy</span>
+        <span class="nav-text">Auditoría</span>
+      </div>
+    {% endif %}
     {% if role == 'admin' %}
       <div class="nav-item" data-view="settings">
         <span class="material-symbols-outlined">settings_heart</span>

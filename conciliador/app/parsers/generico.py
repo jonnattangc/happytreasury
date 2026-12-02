@@ -8,13 +8,16 @@ dos o más espacios:
   cercana. Sin encabezado, el penúltimo monto es el movimiento y el último el saldo, y
   cargo/abono sale de la variación del saldo o de palabras clave.
 - Hora y RUT se extraen si la cartola los trae (ej. Tenpo no los trae).
-- Se descartan movimientos que no son transferencias del curso (ej. "Ganancia diaria").
+- La "Ganancia diaria" (rentabilidad) se entrega con categoria=GANANCIA: no se concilia, el
+  conciliador la suma en una Trx mensual. CONCILIACION_IGNORAR descarta otras líneas.
+- Las fechas sin año (dd/mm) toman el año del período ("Hasta dd/mm/aaaa"): una cartola de
+  diciembre emitida en enero no debe quedar con el año siguiente.
 """
 import os
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from parsers.modelo import Movimiento, ABONO, CARGO
+from parsers.modelo import Movimiento, ABONO, CARGO, GANANCIA
 
 _FECHA_INICIO = re.compile(r'^\s*(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?=\s|$)')
 _FECHA_COMPLETA = re.compile(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b')
@@ -25,18 +28,24 @@ _MONTO = re.compile(r'^(-)?\s*\$?\s*(-)?\s*(\d{1,3}(?:\.\d{3})+|\d{1,3})(?:,\d{1
 _SEGMENTO = re.compile(r'\S+(?: \S+)*')
 _CONTRAPARTE = re.compile(r'^(?:transferencia|traspaso|transf\.?)\s+(?:de|desde|a|hacia|para)\s+(.+)$', re.IGNORECASE)
 _FILA_SALDO = re.compile(r'^saldo\b', re.IGNORECASE)
+_HASTA = re.compile(r'\bhasta\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b', re.IGNORECASE)
+# Días de gracia: una cartola puede listar movimientos de días previos al período (ej. 30/09 en
+# la de octubre), pero nunca posteriores a "Hasta" más esto.
+_DIAS_GRACIA_PERIODO = 7
 
 _PALABRAS_ABONO = ('abono', 'deposito', 'depósito', 'recibida', 'transferencia de', 'traspaso de', 'carga de saldo')
 _PALABRAS_CARGO = ('cargo', 'pago', 'giro', 'enviada', 'transferencia a', 'traspaso a', 'transf a', 'compra',
                    'comision', 'comisión', 'inversión', 'inversion')
 _COLUMNAS_MONTO = ('cargos', 'abonos', 'saldo')
 
-# Movimientos que no corresponden a transferencias del curso (intereses, rentabilidad, etc.).
-IGNORAR = tuple(
-    patron.strip().lower()
-    for patron in os.getenv('CONCILIACION_IGNORAR', 'ganancia diaria').split(',')
-    if patron.strip()
-)
+def _patrones(variable: str, defecto: str) -> tuple[str, ...]:
+    return tuple(p.strip().lower() for p in os.getenv(variable, defecto).split(',') if p.strip())
+
+
+# Rentabilidad diaria de la cuenta: se entrega como GANANCIA (no se concilia).
+GANANCIA_PATRONES = _patrones('CONCILIACION_GANANCIA', 'ganancia diaria')
+# Otras líneas que no son transferencias del curso y se descartan.
+IGNORAR = _patrones('CONCILIACION_IGNORAR', '')
 
 
 def normalizar_rut(rut: str | None) -> str | None:
@@ -73,6 +82,29 @@ def _anio_por_defecto(texto: str) -> int:
     return max(anios) if anios else datetime.now().year
 
 
+def _fin_periodo(texto: str) -> date | None:
+    """Fecha "Hasta" del período de la cartola, si la trae."""
+    coincidencia = _HASTA.search(texto)
+    if not coincidencia:
+        return None
+    try:
+        return date(int(coincidencia.group(3)), int(coincidencia.group(2)), int(coincidencia.group(1)))
+    except ValueError:
+        return None
+
+
+def _anio_sin_informar(dia: int, mes: int, anio_defecto: int, hasta: date | None) -> int:
+    """Año de una fecha dd/mm: el del período; si quedaría después del período, el anterior."""
+    if hasta is None:
+        return anio_defecto
+    try:
+        if date(hasta.year, mes, dia) > hasta + timedelta(days=_DIAS_GRACIA_PERIODO):
+            return hasta.year - 1
+    except ValueError:
+        pass
+    return hasta.year
+
+
 def _encabezado(linea: str) -> dict[str, float] | None:
     """Centro de cada columna de montos si la línea es el encabezado de la tabla."""
     minuscula = linea.lower()
@@ -98,6 +130,7 @@ def _tipo_por_descripcion(texto: str) -> str | None:
 
 def extraer(texto: str) -> list[Movimiento]:
     anio_defecto = _anio_por_defecto(texto)
+    hasta = _fin_periodo(texto)
     columnas: dict[str, float] | None = None
     movimientos: list[Movimiento] = []
     saldo_anterior: int | None = None
@@ -111,7 +144,7 @@ def extraer(texto: str) -> list[Movimiento]:
         if not fecha:
             continue
         dia, mes, anio = int(fecha.group(1)), int(fecha.group(2)), fecha.group(3)
-        anio = int(anio) if anio else anio_defecto
+        anio = int(anio) if anio else _anio_sin_informar(dia, mes, anio_defecto, hasta)
         if anio < 100:
             anio += 2000
 
@@ -140,7 +173,10 @@ def extraer(texto: str) -> list[Movimiento]:
         if _FILA_SALDO.match(descripcion):
             saldo_anterior = montos[-1][0]
             continue
-        if any(patron in descripcion.lower() for patron in IGNORAR):
+        # Se mira la línea completa: en algunos PDF "Ganancia" y "diaria" quedan en columnas distintas.
+        texto_linea = ' '.join(s[0] for s in segmentos).lower()
+        es_ganancia = any(patron in texto_linea for patron in GANANCIA_PATRONES)
+        if not es_ganancia and any(patron in texto_linea for patron in IGNORAR):
             continue
 
         monto, tipo, saldo = None, None, None
@@ -163,7 +199,9 @@ def extraer(texto: str) -> list[Movimiento]:
                 tipo = ABONO
             elif saldo_anterior - saldo == monto:
                 tipo = CARGO
-        if tipo is None:
+        if es_ganancia:
+            tipo = ABONO
+        elif tipo is None:
             tipo = _tipo_por_descripcion(f'{descripcion} {texto_tipo}')
         if saldo is not None:
             saldo_anterior = saldo
@@ -178,6 +216,20 @@ def extraer(texto: str) -> list[Movimiento]:
                 int(hora.group(3) or 0) if hora else 0,
             )
         except ValueError:
+            continue
+
+        if es_ganancia:
+            # "Ganancia diaria al 01/10/2026": la fecha completa de la descripción manda.
+            completa = _FECHA_COMPLETA.search(texto_linea)
+            if completa:
+                try:
+                    momento = datetime(int(completa.group(3)), int(completa.group(2)), int(completa.group(1)))
+                except ValueError:
+                    pass
+            movimientos.append(Movimiento(
+                linea=numero, fecha=momento, tiene_hora=False, monto=monto, tipo=ABONO, rut=None,
+                descripcion=' '.join(s[0] for s in segmentos)[:200], categoria=GANANCIA,
+            ))
             continue
 
         contraparte = _CONTRAPARTE.match(descripcion)

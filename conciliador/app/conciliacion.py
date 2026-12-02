@@ -21,18 +21,23 @@ Desempate: cada Trx se usa una sola vez; gana el criterio estricto, luego la men
 días. Si aun así hay varias Trx igual de válidas (ej. cargos del
 mismo monto el mismo día, sin nombre que los distinga), se asignan por date_trx: se recorren de
 la más temprana a la más tardía. El orden en que el banco lista el PDF no se usa.
+
+Ganancia diaria: no se concilia. Se suma por mes en una Trx (trx_type TIPO_TRX_GANANCIA, ya
+conciliada) identificada por md5('ganancia:<client_id>:<aaaa-mm>'); el detalle por día queda en
+metadata.dias, así reprocesar o cargar dos cartolas del mismo mes no duplica montos.
 """
+import hashlib
 import json
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import config
 from almacenamiento import descargar_pdf
 from database import transaccion, citar
 from parsers import extraer_movimientos
 from parsers.generico import normalizar_rut
-from parsers.modelo import Movimiento, ABONO, CARGO
+from parsers.modelo import Movimiento, ABONO, CARGO, GANANCIA
 
 logger = logging.getLogger('CONCILIACION')
 
@@ -303,6 +308,104 @@ def _log_resumen_clientes(cursor, tabla_trx: str, desde: datetime, hasta: dateti
     logger.warning(f'Trx en el período para todos los clientes (se buscó client_id={client_id}): {detalle}')
 
 
+def agrupar_ganancias(ganancias: list[Movimiento], desde_exclusivo: date | None = None) -> dict[str, dict[str, int]]:
+    """{'2026-10': {'2026-10-01': 709, ...}}. Omite días <= desde_exclusivo (ya en el saldo de apertura).
+
+    Si la cartola repite un día, se suman sus líneas.
+    """
+    grupos: dict[str, dict[str, int]] = {}
+    for ganancia in ganancias:
+        dia = ganancia.fecha.date()
+        if desde_exclusivo is not None and dia <= desde_exclusivo:
+            continue
+        por_dia = grupos.setdefault(dia.strftime('%Y-%m'), {})
+        por_dia[dia.isoformat()] = por_dia.get(dia.isoformat(), 0) + int(ganancia.monto)
+    return grupos
+
+
+def md5_ganancia(client_id, periodo: str) -> str:
+    return hashlib.md5(f'ganancia:{client_id}:{periodo}'.encode()).hexdigest()
+
+
+def _dias_previos(metadata) -> dict[str, int]:
+    if isinstance(metadata, (str, bytes)):
+        try:
+            metadata = json.loads(metadata)
+        except ValueError:
+            return {}
+    dias = metadata.get('dias') if isinstance(metadata, dict) else None
+    return {str(k): int(v) for k, v in dias.items()} if isinstance(dias, dict) else {}
+
+
+def registrar_ganancias(cursor, tabla_trx: str, client_id, ganancias: list[Movimiento],
+                        id_conciliacion: int) -> list[dict]:
+    """Crea o actualiza una Trx de ganancia por mes. Devuelve el resumen para reconciliations.result."""
+    cursor.execute(
+        f"SELECT MAX(date_trx) AS fecha FROM {tabla_trx} WHERE client_id = %s AND trx_type = %s",
+        (client_id, config.TIPO_TRX_APERTURA),
+    )
+    fila_apertura = cursor.fetchone() or {}
+    apertura = fila_apertura.get('fecha')
+    desde_exclusivo = apertura.date() if isinstance(apertura, datetime) else None
+    grupos = agrupar_ganancias(ganancias, desde_exclusivo)
+    omitidas = len(ganancias) - sum(len(dias) for dias in grupos.values())
+    if omitidas:
+        logger.info(f'Conciliación {id_conciliacion}: {omitidas} día(s) de ganancia hasta el saldo de apertura '
+                    f'({desde_exclusivo}) se omiten')
+
+    resumen = []
+    for periodo, dias in sorted(grupos.items()):
+        md5sum = md5_ganancia(client_id, periodo)
+        cursor.execute(
+            f"SELECT id, metadata FROM {tabla_trx} WHERE client_id = %s AND md5sum = %s FOR UPDATE",
+            (client_id, md5sum),
+        )
+        existente = cursor.fetchone()
+        combinados = {**_dias_previos(existente.get('metadata') if existente else None), **dias}
+        monto = sum(combinados.values())
+        ultimo_dia = max(combinados)
+        fecha = datetime.fromisoformat(ultimo_dia).replace(hour=23, minute=59, second=59)
+        metadata = json.dumps({
+            'origen': 'conciliador', 'tipo': 'ganancia_diaria', 'periodo': periodo,
+            'reconciliation_id': id_conciliacion, 'dias': dict(sorted(combinados.items())),
+        })
+        comentario = f'{config.NOMBRE_GANANCIA} {periodo} ({len(combinados)} días)'
+        if existente:
+            cursor.execute(
+                f"""
+                UPDATE {tabla_trx}
+                SET amount = %s, date_trx = %s, metadata = %s, comment = %s,
+                    reconciliation_status = 'reconciled', reconciliation_id = %s
+                WHERE id = %s
+                """,
+                (monto, fecha, metadata, comentario, id_conciliacion, existente['id']),
+            )
+            accion = 'actualizada'
+        else:
+            cursor.execute(
+                f"""
+                INSERT INTO {tabla_trx}
+                    (metadata, name_origen, amount, comment, date_trx, md5sum, created_at, client_id,
+                     trx_type, reconciliation_status, reconciliation_id)
+                VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s, %s, 'reconciled', %s)
+                """,
+                (metadata, config.NOMBRE_GANANCIA, monto, comentario, fecha, md5sum, client_id,
+                 config.TIPO_TRX_GANANCIA, id_conciliacion),
+            )
+            accion = 'creada'
+        logger.info(f'Conciliación {id_conciliacion}: ganancia {periodo} {accion}: {_fmt_monto(monto)} '
+                    f'({len(combinados)} días, md5={md5sum})')
+        resumen.append({'periodo': periodo, 'dias': len(combinados), 'monto': monto,
+                        'md5sum': md5sum, 'accion': accion})
+    return resumen
+
+
+def separar_ganancias(movimientos: list[Movimiento]) -> tuple[list[Movimiento], list[Movimiento]]:
+    """(transferencias, ganancias)."""
+    return ([m for m in movimientos if m.categoria != GANANCIA],
+            [m for m in movimientos if m.categoria == GANANCIA])
+
+
 def _cliente_trx(cursor, tenant_uid: str) -> str:
     cursor.execute("SELECT client_id FROM accounts WHERE tenant_uid = %s LIMIT 1", (tenant_uid,))
     cuenta = cursor.fetchone()
@@ -352,7 +455,9 @@ def procesar(mensaje: dict, forzar: bool = False) -> None:
         raise SolicitudInvalida(str(error)) from error
     except Exception as error:
         raise SolicitudInvalida(f'No se pudo leer el PDF: {type(error).__name__}') from error
-    logger.info(f'Conciliación {id_conciliacion}: {len(movimientos)} movimientos en la cartola')
+    movimientos, ganancias = separar_ganancias(movimientos)
+    logger.info(f'Conciliación {id_conciliacion}: {len(movimientos)} movimientos y '
+                f'{len(ganancias)} día(s) de ganancia en la cartola')
     for movimiento in movimientos:
         logger.debug(f'Conciliación {id_conciliacion} | movimiento leído: {movimiento.a_dict()}')
 
@@ -368,8 +473,9 @@ def procesar(mensaje: dict, forzar: bool = False) -> None:
         trxs = []
         trxs_diagnostico = []
         client_id = None
-        if conciliables:
+        if conciliables or ganancias:
             client_id = _cliente_trx(cursor, tenant_uid)
+        if conciliables:
             # Ventana que cubre ambos criterios (±tolerancia y hasta N días después).
             margen = max(tolerancia, timedelta(days=config.DIAS_SIN_HORA + 1))
             desde = min(m.fecha for m in conciliables) - tolerancia
@@ -433,6 +539,10 @@ def procesar(mensaje: dict, forzar: bool = False) -> None:
                 logger.info(f"Conciliación {id_conciliacion}: name_origen de md5={par['md5sum']} "
                             f"-> {par['completar_nombre']!r}")
 
+        ganancias_registradas = (
+            registrar_ganancias(cursor, tabla_trx, client_id, ganancias, id_conciliacion) if ganancias else []
+        )
+
         resultado = {
             'parser': 'generico',
             'tolerancia_min': config.TOLERANCIA_MINUTOS,
@@ -444,6 +554,7 @@ def procesar(mensaje: dict, forzar: bool = False) -> None:
             'no_conciliados': len(no_conciliados),
             'pares': pares[:MAX_DETALLE_RESULTADO],
             'detalle_no_conciliados': no_conciliados[:MAX_DETALLE_RESULTADO],
+            'ganancias': ganancias_registradas,
         }
         cursor.execute(
             """
@@ -454,6 +565,40 @@ def procesar(mensaje: dict, forzar: bool = False) -> None:
             (json.dumps(resultado, ensure_ascii=False, default=str), id_conciliacion),
         )
     logger.info(f'Conciliación {id_conciliacion}: {len(pares)} de {len(movimientos)} movimientos conciliados')
+
+
+def procesar_ganancias(mensaje: dict) -> list[dict]:
+    """Solo registra la ganancia diaria de una cartola ya procesada (relleno retroactivo).
+
+    No toca la conciliación de transferencias ni el resto de reconciliations.result: solo
+    agrega/reemplaza result.ganancias.
+    """
+    id_conciliacion, tenant_uid, bucket, key = _validar_mensaje(mensaje)
+    with transaccion() as db, db.cursor() as cursor:
+        cursor.execute("SELECT id, tenant_uid FROM reconciliations WHERE id = %s", (id_conciliacion,))
+        solicitud = cursor.fetchone()
+    if not solicitud or solicitud['tenant_uid'] != tenant_uid:
+        raise SolicitudInvalida(f'La conciliación {id_conciliacion} no existe para el tenant')
+    try:
+        _, ganancias = separar_ganancias(extraer_movimientos(descargar_pdf(bucket, key)))
+    except ValueError as error:
+        raise SolicitudInvalida(str(error)) from error
+    if not ganancias:
+        logger.info(f'Conciliación {id_conciliacion}: la cartola no trae ganancia diaria')
+        return []
+    tabla_trx = f"{citar(config.SCHEMA_TRX)}.{citar('Trx')}"
+    with transaccion() as db, db.cursor() as cursor:
+        client_id = _cliente_trx(cursor, tenant_uid)
+        registradas = registrar_ganancias(cursor, tabla_trx, client_id, ganancias, id_conciliacion)
+        cursor.execute(
+            """
+            UPDATE reconciliations
+            SET result = JSON_SET(COALESCE(result, JSON_OBJECT()), '$.ganancias', CAST(%s AS JSON))
+            WHERE id = %s
+            """,
+            (json.dumps(registradas), id_conciliacion),
+        )
+    return registradas
 
 
 def marcar_error(mensaje: dict, detalle: str) -> None:

@@ -18,15 +18,38 @@ class LLMService:
         self.model: str = str(os.environ.get('LLM_MODEL', 'None'))
         self.cipher: Cipher = Cipher(self.aes_key)
 
-    def _course_context(self) -> str:
-        return (
+    def _course_context(self, apoderado: dict | None = None) -> str:
+        context = (
             "Eres tesorero del curso. No inventes nombres, pagos, montos ni fechas que no estén disponibles. "
             "Si la pregunta requiere datos que no tienes, dilo claramente y pide la información necesaria."
         )
+        return context + self._contexto_apoderado(apoderado)
 
-    def ask(self, question: str, data=None, history=None):
+    @staticmethod
+    def _contexto_apoderado(apoderado: dict | None) -> str:
+        """Quién pregunta y de qué alumno(s) es apoderado, para resolver 'mi hijo/hija'."""
+        if not apoderado:
+            return ''
+        nombres = [
+            str(alumno.get('nombre', '')).strip()
+            for alumno in apoderado.get('alumnos', [])
+            if str(alumno.get('nombre', '')).strip()
+        ]
+        nombre = str(apoderado.get('nombre', '')).strip()
+        parentesco = str(apoderado.get('parentesco', '')).strip() or 'apoderado(a)'
+        texto = f" La persona que pregunta es {nombre}" if nombre else " La persona que pregunta"
+        if not nombres:
+            return texto + " y es apoderado(a) del curso."
+        if len(nombres) == 1:
+            return (texto + f", {parentesco} del alumno(a) {nombres[0]}. "
+                    f"Si pregunta por su hijo o hija, se refiere a {nombres[0]}.")
+        lista = f"{', '.join(nombres[:-1])} y {nombres[-1]}"
+        return (texto + f", {parentesco} de los alumnos {lista}. "
+                "Si pregunta por su hijo o hija sin decir cuál, pregúntale a quién se refiere.")
+
+    def ask(self, question: str, data=None, history=None, apoderado: dict | None = None):
         txt_response = 'No tengo esa respuesta'
-        context = self._course_context()
+        context = self._course_context(apoderado)
         history_lines = []
         for item in (history or [])[-10:]:
             if not isinstance(item, dict):
@@ -87,5 +110,5 @@ class LLMService:
 
         return txt_response
 
-    def get_welcome(self, question: str, data=None):
-        return self.ask(question, data=data)
+    def get_welcome(self, question: str, data=None, apoderado: dict | None = None):
+        return self.ask(question, data=data, apoderado=apoderado)

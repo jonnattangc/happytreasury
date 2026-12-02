@@ -1,0 +1,72 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-audit-log
+      author: jonnattan
+      comment: Auditoría de ingresos de apoderados, páginas navegadas y acciones en el sistema.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: audit_log
+      changes:
+        - createTable:
+            tableName: audit_log
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(3)
+                  defaultValueComputed: CURRENT_TIMESTAMP(3)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: ENUM('login','login_failed','logout','navigation','action')
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rut
+                  type: VARCHAR(20)
+              - column:
+                  name: user_name
+                  type: VARCHAR(255)
+              - column:
+                  name: description
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: detail
+                  type: JSON
+              - column:
+                  name: http_status
+                  type: SMALLINT
+              - column:
+                  name: ip
+                  type: VARCHAR(64)
+              - column:
+                  name: user_agent
+                  type: VARCHAR(512)
+        - createIndex:
+            tableName: audit_log
+            indexName: ix_audit_log_created
+            columns:
+              - column:
+                  name: created_at
+        - createIndex:
+            tableName: audit_log
+            indexName: ix_audit_log_rut_created
+            columns:
+              - column:
+                  name: rut
+              - column:
+                  name: created_at
+      rollback:
+        - dropTable:
+            tableName: audit_log

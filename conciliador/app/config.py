@@ -40,6 +40,12 @@ SIMILITUD_NOMBRE_MIN = float(os.getenv('CONCILIACION_SIMILITUD_NOMBRE', 0.9))
 NOMBRES_ENVIADA = tuple(
     n.strip().lower() for n in os.getenv('CONCILIACION_NOMBRE_ENVIADA', 'tenpo').split(',') if n.strip()
 )
+# Ganancia diaria (rentabilidad de la cuenta): una Trx por mes y cliente, creada o actualizada al
+# procesar la cartola. Las de días anteriores al saldo de apertura (Trx tipo apertura) se omiten,
+# porque ese saldo ya las incluye.
+TIPO_TRX_GANANCIA = os.getenv('TRX_TIPO_GANANCIA', 'ganancia').strip()
+TIPO_TRX_APERTURA = os.getenv('TRX_TIPO_APERTURA', 'apertura').strip()
+NOMBRE_GANANCIA = os.getenv('CONCILIACION_NOMBRE_GANANCIA', 'Ganancia diaria').strip()
 # Reintentos ante fallas transitorias (BD, S3) antes de marcar la solicitud con error.
 MAX_INTENTOS = int(os.getenv('CONCILIACION_MAX_INTENTOS', 3))
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()

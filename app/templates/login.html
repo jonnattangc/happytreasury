@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/login.css">
+<link rel="stylesheet" href="{{ config['BASE_PATH'] }}static/css/login.css?v=2">
 {% endblock %}
 
 {% block body %}
@@ -19,10 +19,15 @@
   <form action="{{ config['BASE_PATH'] }}" method="POST" autocomplete="on">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-group">
-      <label for="username" class="form-label">Usuario</label>
+      <label for="rut" class="form-label">RUT apoderado</label>
       <div class="input-wrapper">
-        <span class="material-symbols-outlined">person</span>
-        <input type="text" class="form-control" id="username" name="username" placeholder="Ej: jonnattan_dev" required>
+        <span class="material-symbols-outlined">badge</span>
+        <input type="text" class="form-control" id="rut" name="rut" placeholder="Ej: 15.173.188-7"
+               autocomplete="username" maxlength="12" pattern="[0-9.\-kK ]{8,12}" required>
+      </div>
+      <div id="rut-error" class="alert alert-warning" style="display: none; margin-top: 10px;">
+        <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">error</span>
+        <span id="rut-error-msg">RUT inválido</span>
       </div>
     </div>
     <div class="form-group">
@@ -47,7 +52,7 @@
         <span id="turnstile-error-msg">No se pudo cargar la verificación de seguridad.</span>
       </div>
     </div>
-    <button type="submit" class="btn-submit" disabled>Acceder al Sistema</button>
+    <button type="submit" class="btn-submit" disabled autocomplete="off">Acceder al Sistema</button>
   </form>
 
   <div class="info-area">
@@ -84,8 +89,84 @@
     if (box) box.style.display = 'none';
   }
 
+  // El botón se habilita solo con CAPTCHA verificado y RUT con DV correcto.
+  let captchaOk = false;
+  let rutOk = false;
+
+  function actualizarBoton() {
+    document.querySelector('.btn-submit').disabled = !(captchaOk && rutOk);
+  }
+
+  function compactarRut(texto) {
+    return (texto || '').toUpperCase().replace(/[^0-9K]/g, '');
+  }
+
+  function calcularDv(cuerpo) {
+    let suma = 0;
+    let factor = 2;
+    for (let i = cuerpo.length - 1; i >= 0; i--) {
+      suma += parseInt(cuerpo[i], 10) * factor;
+      factor = factor === 7 ? 2 : factor + 1;
+    }
+    const resto = 11 - (suma % 11);
+    return resto === 11 ? '0' : resto === 10 ? 'K' : String(resto);
+  }
+
+  // Devuelve {formateado, valido} para un RUT escrito en cualquier formato.
+  function analizarRut(texto) {
+    if (!/^[0-9.\-kK ]+$/.test(texto || '')) return { formateado: null, valido: false };
+    const compacto = compactarRut(texto);
+    if (!/^\d{7,8}[0-9K]$/.test(compacto)) return { formateado: null, valido: false };
+    const cuerpo = compacto.slice(0, -1);
+    const dv = compacto.slice(-1);
+    const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return { formateado: `${conPuntos}-${dv}`, valido: calcularDv(cuerpo) === dv };
+  }
+
+  function mostrarErrorRut(mensaje) {
+    const box = document.getElementById('rut-error');
+    document.getElementById('rut-error-msg').textContent = mensaje || '';
+    box.style.display = mensaje ? 'block' : 'none';
+  }
+
+  function validarRut(formatear) {
+    const input = document.getElementById('rut');
+    const { formateado, valido } = analizarRut(input.value);
+    if (formatear && formateado) input.value = formateado;
+    rutOk = valido;
+    if (formatear) {
+      if (!input.value.trim()) mostrarErrorRut('');
+      else if (!formateado) mostrarErrorRut('Formato de RUT inválido');
+      else if (!valido) mostrarErrorRut('El dígito verificador del RUT no corresponde');
+      else mostrarErrorRut('');
+    } else if (valido) {
+      mostrarErrorRut('');
+    }
+    actualizarBoton();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const input = document.getElementById('rut');
+    input.addEventListener('blur', () => validarRut(true));
+    input.addEventListener('input', () => validarRut(false));
+    // Bloquea el envío (ej. Enter) si falta RUT válido o CAPTCHA resuelto.
+    input.form.addEventListener('submit', (evento) => {
+      validarRut(true);
+      if (!(captchaOk && rutOk)) evento.preventDefault();
+    });
+    actualizarBoton();
+    if (input.value) validarRut(true);
+  });
+
+  // Al volver con "atrás" (bfcache) el CAPTCHA ya no es válido: se exige de nuevo.
+  window.addEventListener('pageshow', (evento) => {
+    if (evento.persisted) resetTurnstile();
+    else actualizarBoton();
+  });
+
   function resetTurnstile() {
-    document.querySelector('.btn-submit').disabled = true;
+    captchaOk = false;
+    actualizarBoton();
     if (typeof turnstile !== 'undefined') turnstile.reset();
   }
 
@@ -103,7 +184,8 @@
         body: JSON.stringify({ token: value }),
       });
       if (response.ok) {
-        document.querySelector('.btn-submit').disabled = false;
+        captchaOk = true;
+        actualizarBoton();
       } else {
         const data = await response.json();
         throw new Error((data['errors'] || []).join(', ') || data['message'] || 'Fallo en verificación');
@@ -118,7 +200,8 @@
   function errorCallback(errorCode) {
     console.error('Turnstile error code:', errorCode);
     showTurnstileError('No se pudo cargar la verificación de seguridad. Recarga la página.');
-    document.querySelector('.btn-submit').disabled = true;
+    captchaOk = false;
+    actualizarBoton();
   }
 
   function expiredCallback() {

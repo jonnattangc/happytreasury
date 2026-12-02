@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 
 from parsers.generico import extraer, normalizar_rut
-from parsers.modelo import ABONO, CARGO
+from parsers.modelo import ABONO, CARGO, GANANCIA, TRANSFERENCIA
 
 CARTOLA = """
 BANCO DE PRUEBA                         CARTOLA HISTÓRICA
@@ -33,10 +33,13 @@ Fecha      Descripción                                  Tipo                 Ca
 class TestParserColumnas(unittest.TestCase):
 
     def setUp(self):
-        self.movimientos = extraer(CARTOLA_COLUMNAS)
+        self.todos = extraer(CARTOLA_COLUMNAS)
+        self.movimientos = [m for m in self.todos if m.categoria != GANANCIA]
 
-    def test_ignora_ganancia_diaria_y_totales(self):
+    def test_ganancia_diaria_separada_y_totales_ignorados(self):
         self.assertEqual([m.monto for m in self.movimientos], [30000, 94800, 25000])
+        ganancias = [m for m in self.todos if m.categoria == GANANCIA]
+        self.assertEqual([(m.monto, m.tipo, m.fecha) for m in ganancias], [(712, ABONO, datetime(2026, 9, 1))])
 
     def test_cargo_o_abono_segun_columna(self):
         self.assertEqual([m.tipo for m in self.movimientos], [ABONO, CARGO, CARGO])
@@ -81,6 +84,33 @@ class TestParserGenerico(unittest.TestCase):
         self.assertEqual(normalizar_rut('11111111-1'), '111111111')
         self.assertIsNone(normalizar_rut('12.345.678-9'))
         self.assertIsNone(normalizar_rut(None))
+
+
+# Cartola de diciembre emitida en enero; "Ganancia" y "diaria" en columnas distintas (como en
+# algunos PDF de Tenpo) y un movimiento de fin del mes anterior.
+CARTOLA_DICIEMBRE = """
+Emisión            07/01/2026                                   Desde       01/12/2025
+Moneda  Pesos chilenos                                          Hasta       31/12/2025
+Fecha      Descripción                                  Tipo                 Cargos        Abonos
+30/11      Transferencia de Ana Perez Soto              Carga de saldo                     $ 5.000
+01/12      Ganancia  diaria  al  01/12/2025             Carga de saldo                     $ 178
+02/12      Transferencia a Pedro Rojas                  Inversión            $ 38.990
+31/12      Ganancia diaria al 31/12/2025                Carga de saldo                     $ 142
+"""
+
+
+class TestParserPeriodoYGanancia(unittest.TestCase):
+
+    def setUp(self):
+        self.todos = extraer(CARTOLA_DICIEMBRE)
+
+    def test_anio_del_periodo_y_no_de_la_emision(self):
+        fechas = [m.fecha.date().isoformat() for m in self.todos]
+        self.assertEqual(fechas, ['2025-11-30', '2025-12-01', '2025-12-02', '2025-12-31'])
+
+    def test_ganancia_con_columnas_separadas(self):
+        categorias = [(m.monto, m.categoria) for m in self.todos]
+        self.assertEqual(categorias, [(5000, TRANSFERENCIA), (178, GANANCIA), (38990, TRANSFERENCIA), (142, GANANCIA)])
 
 
 if __name__ == '__main__':

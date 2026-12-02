@@ -7,11 +7,27 @@ from services.configuration_service import ConfigurationService
 from services.notice_service import NoticeService
 from services.account_service import AccountService
 from services.conciliation_service import ConciliacionService
+from services.audit_service import AuditoriaService, TAMANOS_PAGINA
 
 
 class PageService:
 
-    def get_page(self, page_name, data_auth, page=1, machine=None, search=None, tipo=None, per_page=20):
+    @staticmethod
+    def _pregunta_bienvenida(apoderado: dict | None) -> str:
+        """Saludo al LLM usando el/los alumno(s) del apoderado en sesión."""
+        nombres = [
+            str(alumno.get('nombre', '')).strip()
+            for alumno in (apoderado or {}).get('alumnos', [])
+            if str(alumno.get('nombre', '')).strip()
+        ]
+        if not nombres:
+            return "hola, ¿cómo va el curso?"
+        if len(nombres) > 1:
+            return f"hola, como van {', '.join(nombres[:-1])} y {nombres[-1]}"
+        return f"hola, como va {nombres[0]}"
+
+    def get_page(self, page_name, data_auth, page=1, machine=None, search=None, tipo=None, per_page=20,
+                 apoderado=None):
         logging.info(f"Page Load: {page_name}.html")
         if page_name == "transactions":
             trx_service = TransactionService()
@@ -61,11 +77,22 @@ class PageService:
             )
         elif page_name == "welcome":
             llm_service = LLMService()
-            data_trx = llm_service.get_welcome(question="hola, como va renato", data=data_auth)
+            data_trx = llm_service.get_welcome(
+                question=self._pregunta_bienvenida(apoderado), data=data_auth, apoderado=apoderado,
+            )
             return render_template(
                 f"{page_name}.html", texto=data_trx,
                 account=AccountService().get_from_auth(data_auth),
             )
+        elif page_name == "auditoria":
+            # El control de acceso (AUDITORIA_RUTS) se hace en la ruta get_content.
+            try:
+                datos = AuditoriaService().listar(pagina=page, por_pagina=per_page)
+            except Exception as error:
+                logging.error(f"ERROR cargando auditoría: {error}")
+                datos = {'registros': [], 'pagina': 1, 'por_pagina': AuditoriaService.normalizar_tamano(per_page),
+                         'total': 0, 'total_paginas': 1, 'error': True}
+            return render_template("auditoria.html", data=datos, tamanos=TAMANOS_PAGINA)
         elif page_name == "chat":
             return render_template("chat.html")
         elif page_name == "logout":

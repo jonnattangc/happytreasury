@@ -14,6 +14,8 @@ from services.llm_service import LLMService
 from services.configuration_service import ConfigurationService
 from services.notice_service import NoticeService
 from services.account_service import AccountService
+from services.apoderado_service import ApoderadoService
+from services.audit_service import AuditoriaService, TAMANO_PAGINA_DEFECTO
 from services.conciliation_service import (
     ConciliacionService, ConciliacionDuplicada, ConciliacionNoConfigurada,
 )
@@ -37,16 +39,21 @@ def intranet_page():
     authorizator = Authorizator()
     data_json, http_code = authorizator.validate(request)
     if http_code == 200 and data_json.get('refresh') is True:
-        name = str(data_json.get('user', {}).get('full_name', ''))
+        apoderado = ApoderadoService.desde_request(request)
+        if not apoderado:
+            return jsonify({'error': 'Sesión de apoderado inválida'}), 401
+        name = apoderado.get('nombre', '')
         role = str(data_json.get('user', {}).get('role', '')).lower()
         client_data = data_json.get('client', {})
         company = str(client_data.get('name_company', client_data.get('razon_social', '')))
         machine, machine_cookie_created = ConfigurationService.machine_from_request(request)
 
         response = make_response(render_template(
-            'home.html', name=name, role=role, company=company,
+            'home.html', name=name, role=role, company=company, apoderado=apoderado,
+            es_auditor=AuditoriaService.es_auditor(apoderado),
             account=AccountService().get_from_auth(data_json),
         ))
+        ApoderadoService.set_cookie(response, apoderado, SESSION_EXPIRED_SEC + DELTA_SEC)
         response.set_cookie('access_token', data_json['access_token'],
                             path='/', max_age=SESSION_EXPIRED_SEC,
                             secure=True, httponly=True, samesite='Lax')
@@ -64,16 +71,22 @@ def get_content(page_name):
     authorizator = Authorizator()
     data_auth, http_code = authorizator.validate(request)
     if http_code == 200:
+        apoderado = ApoderadoService.desde_request(request)
+        # La auditoría solo la ven los RUT de AUDITORIA_RUTS.
+        if page_name == 'auditoria' and not AuditoriaService.es_auditor(apoderado):
+            return jsonify({'error': 'Acceso denegado'}), 403
         page_service = PageService()
         pagina = request.args.get('page', 1, type=int)
         search = request.args.get('search', '').strip() or None
         tipo = request.args.get('tipo', '').strip() or None
-        per_page = request.args.get('per_page', 20, type=int)
+        per_page_defecto = TAMANO_PAGINA_DEFECTO if page_name == 'auditoria' else 20
+        per_page = request.args.get('per_page', per_page_defecto, type=int)
         machine, machine_cookie_created = ConfigurationService.machine_from_request(request)
         response = make_response(
             page_service.get_page(
                 page_name, data_auth, page=pagina, machine=machine,
                 search=search, tipo=tipo, per_page=per_page,
+                apoderado=apoderado,
             )
         )
         # Si el token fue refrescado, actualiza las cookies.
@@ -277,7 +290,10 @@ def chat():
         history = []
     history = history[-10:]
 
-    answer = LLMService().ask(question, data=data_auth, history=history)
+    answer = LLMService().ask(
+        question, data=data_auth, history=history,
+        apoderado=ApoderadoService.desde_request(request),
+    )
     response = jsonify({'answer': answer})
     if data_auth.get('refresh') is True:
         response.set_cookie('access_token', data_auth['access_token'],
@@ -287,6 +303,21 @@ def chat():
                             path='/', max_age=SESSION_EXPIRED_SEC + DELTA_SEC,
                             secure=True, httponly=True, samesite='Lax')
     return response
+
+@main_bp.post('/auditoria/evento')
+@csrf.exempt
+def registrar_evento_auditoria():
+    """Acciones que ocurren solo en el navegador (ej. abrir el detalle de un movimiento)."""
+    authorizator = Authorizator()
+    data_auth, http_code = authorizator.validate(request)
+    if http_code != 200:
+        return jsonify({'error': 'No autorizado'}), 401 if http_code == 401 else http_code
+
+    data = request.get_json(silent=True) or {}
+    if not AuditoriaService.registrar_evento_cliente(request, data.get('evento'), data.get('detalle')):
+        return jsonify({'error': 'Evento no válido'}), 400
+    return '', 204
+
 
 @main_bp.post('/conciliaciones')
 def solicitar_conciliacion():

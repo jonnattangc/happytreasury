@@ -113,7 +113,15 @@ body {
     margin-top: 10px;
 }
 
-.btn-submit:hover {
+.btn-submit:disabled {
+    background: #c9c3e8;
+    color: #f4f2fc;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.btn-submit:not(:disabled):hover {
     background: linear-gradient(110deg, #5d43d8, #7357f5);
     transform: translateY(-1px);
     box-shadow: 0 12px 24px rgba(115, 87, 245, 0.22);
