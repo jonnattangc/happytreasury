@@ -1,275 +1,174 @@
-# 🔐 Plataforma de Pruebas de Seguridad
+# 💰 Tesorería Feliz (happytreasury)
 
-Una aplicación web moderna y segura para probar sistemas de login, autenticación y protección contra accesos no autorizados.
-
----
-
-## ¿Qué es esta aplicación?
-
-Es un sistema de prueba que funciona como un **sitio web seguro** donde puedes:
-
-- ✅ Iniciar sesión con usuario y contraseña
-- ✅ Demostrar que eres humano (no un robot)
-- ✅ Acceder a un panel de usuario personalizado
-- ✅ Ver cómo funciona la seguridad moderna en internet
-
-**Ideal para:** Aprender cómo se protegen las aplicaciones web contra accesos no autorizados.
+Sistema web de **tesorería de un curso escolar**. Los apoderados entran con su RUT y ven en qué está la plata del curso: saldo de la cuenta, movimientos (aportes recibidos y pagos enviados), avisos y un chat con un asistente que hace de "tesorero". El tesorero sube las cartolas del banco y un proceso aparte (`conciliador/`) concilia automáticamente cada movimiento de la cartola contra los registrados en el sistema.
 
 ---
 
-## Primeros pasos
+## Funcionalidades
 
-### Paso 1: Instalar dependencias
+| Sección (menú) | Qué hace |
+|---|---|
+| **Bienvenida** | Saludo generado por un LLM según el/los alumno(s) del apoderado, más la tarjeta de la cuenta. |
+| **Movimientos** | Listado paginado de transacciones (`Trx`) con búsqueda, filtro por tipo (recibidas/enviadas), estado de conciliación y detalle con link a la cartola que la concilió. |
+| **Planilla** | Resumen: saldo, totales recibidos/enviados (histórico, hoy, 7 y 30 días), última transferencia recibida, ganancia diaria acumulada y estimada. |
+| **Avisos** | Avisos por tenant/navegador con contador de no leídos. |
+| **Chat** *(experimental)* | Preguntas al asistente LLM con el contexto del curso y del apoderado ("¿cómo va mi hijo?"). |
+| **Ajustes** | Configuración por navegador y **conciliación**: subir la cartola PDF (protegido por clave maestra) y ver el historial de conciliaciones. |
+| **Auditoría** | Registro de ingresos, salidas, navegación y acciones. Visible solo para los RUT de `AUDITORIA_RUTS` (al resto, 403). |
 
-Abre una terminal y ejecuta:
+### Ingreso de apoderados
+
+1. El formulario pide **RUT + clave** y valida un CAPTCHA de Cloudflare Turnstile.
+2. El RUT debe existir en `` `gral-purpose`.user `` como papá (`user_type` 3) o mamá (`user_type` 2); sus hijos se obtienen por la columna `hijo`.
+3. Si existe, se hace login contra el servicio de autenticación (sec-api) con el usuario compartido `AUTH_TERCERO_USER` y la clave escrita.
+4. La sesión queda en cookies `HttpOnly`, `Secure`, `SameSite=Lax` (`access_token`, `refresh_token` y `apoderado`, firmada, con rut, nombre, parentesco y alumnos).
+
+### Saldo
+
+`saldo = apertura + recibidas + ganancias − enviadas`
+
+- `apertura` (`trx_type='apertura'`): saldo inicial de la cuenta.
+- `ganancia` (`trx_type='ganancia'`): "Ganancia diaria" de la cuenta (Tenpo), una Trx por mes generada por el conciliador.
+
+Ninguna de las dos se cuenta como "recibida", pero ambas suman al saldo.
+
+---
+
+## Arquitectura
+
+```
+                 ┌────────────── navegador (apoderado / tesorero) ──────────────┐
+                 │                                                               │
+                 ▼                                                               │
+        ┌─────────────────┐   login    ┌──────────┐                              │
+        │  app/ (Flask)   │──────────▶ │ sec-api  │                              │
+        │  web-happy-     │            └──────────┘                              │
+        │  treasury       │── chat ──▶ LLM                                       │
+        └───┬─────┬───────┘                                                      │
+   MySQL ◀──┘     │ sube cartola PDF ──▶ S3                                      │
+     ▲            └─ publica ──▶ Kafka: happytreasury.conciliar                  │
+     │                                   │                                       │
+     │            ┌──────────────────────▼─┐                                     │
+     └────────────│ conciliador/ (consumer)│── lee PDF desde S3                  │
+   marca Trx      └────────────────────────┘                                     │
+```
+
+```
+app/
+├── server.py            ← entry point (puerto por argumento)
+├── factory.py           ← create_app, headers de seguridad, auditoría after_request
+├── routes/              ← auth.py (login/logout/captcha), main.py (páginas y API)
+├── services/            ← apoderados, transacciones, conciliación, kafka, LLM, auditoría…
+├── templates/           ← Jinja2 (home.html + una plantilla por sección)
+├── static/
+└── tests/               ← unittest
+conciliador/             ← consumer Kafka independiente (contenedor propio)
+db/changelog/            ← migraciones Liquibase (YAML)
+scripts/                 ← SQL históricos de creación/migración de tablas
+```
+
+### Endpoints principales
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET/POST` | `/` | Formulario de login / autenticación |
+| `POST` | `/login/captcha` | Validación Turnstile |
+| `GET` | `/logout` | Cierra sesión |
+| `POST` | `/intranet` | Shell de la aplicación (home) |
+| `GET` | `/get_content/<pagina>` | HTML de cada sección |
+| `GET/PUT` | `/configuration` | Configuración del tenant y navegador |
+| `GET` | `/notices` · `PUT /notices/read-all` · `PUT /notices/<id>/read` | Avisos |
+| `GET` | `/transactions/summary` | Resumen/saldo en JSON |
+| `POST` | `/chat` | Pregunta al asistente |
+| `POST` | `/conciliaciones` | Sube cartola PDF y encola la conciliación |
+| `GET` | `/conciliaciones/<id>/archivo` · `/conciliaciones/<id>/ver` | URL S3 firmada (5 min) de la cartola |
+| `POST` | `/auditoria/evento` | Registra un evento de auditoría desde el front |
+
+---
+
+## Puesta en marcha
+
+### Docker (principal)
+
+```bash
+docker-compose up --build
+```
+
+Las variables se leen de `../envs/happytreasury.env`. El contenedor expone el puerto indicado al levantar `server.py`.
+
+### Local
 
 ```bash
 pip install -r requirements.txt
-```
-
-### Paso 2: Configurar valores necesarios
-
-Copia los siguientes comandos en tu terminal (reemplaza con tus valores reales):
-
-```bash
-export SECRET_KEY_CSRF="tu_clave_secreta_aqui"
-export CLOUDFLARE_SITE_KEY="tu_clave_publica"
-export CLOUDFLARE_SECRET="tu_clave_privada"
-export AUTH_URL="https://tu-servicio-autenticacion.com"
-export AUTH_API_KEY="tu_api_key"
-export HOST_BD="localhost"
-export PORT_BD="3306"
-export USER_BD="usuario_bd"
-export PASS_BD="contraseña_bd"
-export SCHEMA_BD="nombre_base_datos"
-```
-
-Para la conciliación de cartolas (Ajustes → Conciliación):
-
-```bash
-export CLAVE_MAESTRA_CONCILIACION="clave_que_autoriza_subir_cartolas"
-export S3_BUCKET_CONCILIACION="bucket-cartolas"
-export S3_PREFIX_CONCILIACION="happytreasury/contiliacionesfiles"   # carpeta dentro del bucket
-export AWS_REGION="us-east-1"
-export AWS_ACCESS_KEY_ID="..."
-export AWS_SECRET_ACCESS_KEY="..."
-export S3_ENDPOINT_URL=""                      # opcional (MinIO)
-export KAFKA_BOOTSTRAP_SERVERS="kafka:9092"
-export KAFKA_TOPIC_PREFIX="happytreasury"         # un tópico dedicado por tipo: <prefijo>.<tipo>
-# Conciliar publica en happytreasury.conciliar (KAFKA_TOPIC_CONCILIAR lo reemplaza)
-# Opcionales: KAFKA_SECURITY_PROTOCOL, KAFKA_SASL_MECHANISM, KAFKA_SASL_USERNAME,
-# KAFKA_SASL_PASSWORD, KAFKA_TIMEOUT_SEG (15), CONCILIACION_WORKERS (2), CONCILIACION_MAX_MB (10)
-```
-
-### Conciliador (consumer de Kafka)
-
-`conciliador/` es un programa aparte, con su propio contenedor. Consume `happytreasury.conciliar`, descarga la cartola desde S3 y concilia sus movimientos contra `Trx` del tenant. Un movimiento concilia según lo que traiga la cartola (y en ambos casos la dirección cargo/abono debe coincidir):
-- **Con hora y RUT:** monto + RUT + fecha/hora (±5 min).
-- **Sin hora ni RUT (ej. Tenpo):** monto + fecha (la Trx el mismo día o el siguiente) + nombre igual, comparando ambos lados en minúsculas, sin espacios y sin caracteres raros (`Enrique Andres Garay Cabezas` = `Enrique Andresgaraycabezas`). Si no hay nombre exacto, se acepta uno parecido con similitud Levenshtein ≥ 90 % (`CONCILIACION_SIMILITUD_NOMBRE`); el exacto siempre tiene prioridad y el par queda con criterio `monto_fecha_nombre_aprox`.
-- **Cargos** (`trx_type` enviada, con `name_origen = "Tenpo"` porque el banco no informa el destinatario): monto + fecha; al conciliar se reemplaza "Tenpo" por el destinatario de la cartola. Si hay varios del mismo monto el mismo día, manda el `date_trx` de la Trx (el orden del PDF no se usa).
-- **Nombre:** en todo movimiento conciliado (abono o cargo), `Trx.name_origen` queda igual al nombre de la cartola.
-
-Cada `Trx` se identifica por `md5sum`.
-
-Los movimientos "Ganancia diaria" se descartan. Las Trx conciliadas quedan con `reconciliation_status = 'reconciled'`, y el resumen se guarda en `reconciliations.result`.
-
-```bash
-cd conciliador && docker compose up -d --build
-```
-
-Variables propias (opcionales): `KAFKA_GROUP_ID_CONCILIADOR` (default `conciliador`), `CONCILIACION_TOLERANCIA_MIN` (5), `CONCILIACION_DIAS_SIN_HORA` (1), `CONCILIACION_SIMILITUD_NOMBRE` (0.9), `CONCILIACION_IGNORAR` (`ganancia diaria`, separados por coma), `CONCILIACION_NOMBRE_ENVIADA` (`tenpo`), `CONCILIACION_MAX_INTENTOS` (3), `LOG_LEVEL`. Usa además las mismas variables de BD, S3 y Kafka de la app. Tests: `python -m unittest discover -s tests -t .` dentro de `conciliador/`.
-
-Diagnóstico: el log muestra una línea por movimiento (conciliado o no) y, para los no conciliados, las Trx del mismo monto a ±3 días con el motivo por el que no calzaron (fecha fuera de ventana, nombre distinto, dirección, ya conciliada, etc.). Para volver a procesar una cartola ya registrada:
-
-```bash
-docker exec conciliador-happytreasury python reprocesar.py <id_conciliacion>
-docker exec -e LOG_LEVEL=DEBUG conciliador-happytreasury python reprocesar.py <id_conciliacion>   # además lista cada movimiento leído
+python app/server.py 8078      # el puerto es obligatorio
 ```
 
 ### Migraciones de base de datos (Liquibase)
-
-Los cambios de esquema están en `db/changelog/` (YAML) y se aplican con:
 
 ```bash
 docker compose -f docker-compose.liquibase.yml run --rm liquibase
 ```
 
-### Paso 3: Inicia la aplicación
+Los changesets están en `db/changelog/changes/`. Todo cambio de esquema se hace por esta vía (sin ORM; consultas directas con `pymysql`).
+
+### Tests
 
 ```bash
-python app/server.py 8078
-```
-
-Abre tu navegador en: **http://localhost:8078**
-
----
-
-## Cómo usar la aplicación
-
-### En la página de login (Acceso)
-
-1. **Ingresa tu usuario** en el campo de "Usuario"
-2. **Ingresa tu contraseña** en el campo de "Contraseña"
-3. **Completa la verificación** (CAPTCHA) - confirma que eres humano
-4. **Haz clic en "Acceder"** para entrar al sistema
-
-### En el panel principal (Home)
-
-Una vez dentro, verás:
-
-- **Menú lateral verde** - navegación por diferentes secciones
-- **Tu perfil** - información de tu cuenta
-- **Botón Sincronizar** - actualiza tus datos
-- **Botón Salir** - cierra tu sesión de forma segura
-
----
-
-## ¿Qué significa cada cosa?
-
-### Login
-El acceso a una aplicación. Ingresas tu usuario y contraseña para probar que eres quien dices ser.
-
-### Contraseña
-Tu clave secreta. ¡Nunca la compartas con nadie!
-
-### CAPTCHA
-Una prueba que confirma que eres humano, no un robot tratando de acceder sin permiso.
-
-### Sesión
-Tu conexión activa en la aplicación. Se cierra cuando haces logout o después de cierto tiempo sin actividad.
-
-### Token
-Un "pase" temporal que te permite acceder a funciones protegidas. Se renueva automáticamente si expira.
-
----
-
-## Características de seguridad
-
-La aplicación incluye varias protecciones para mantenerla segura:
-
-🟢 **Formularios protegidos** - Los datos que envías están cifrados
-🟢 **Verificación de identidad** - Solo tú puedes acceder con tu contraseña
-🟢 **Cookies seguras** - Tu sesión se mantiene protegida
-🟢 **Validación de cambios** - Se detectan intentos de modificación no autorizados
-🟢 **Limpieza de sesión** - Al salir, todo se limpia correctamente
-
----
-
-## Estructura de la aplicación
-
-```
-📁 app/
-├── 📄 server.py          ← Programa principal
-├── 📁 routes/            ← Páginas y funcionalidad
-├── 📁 services/          ← Sistemas de autenticación
-├── 📁 templates/         ← Páginas HTML
-└── 📁 static/
-    └── css/              ← Estilos y colores (verde claro)
+cd app && python -m unittest discover -s tests -t .
+cd conciliador && python -m unittest discover -s tests -t .
 ```
 
 ---
 
-## Colores de la aplicación
+## Variables de entorno
 
-Hemos actualizado el diseño con una paleta moderna:
+| Grupo | Variables |
+|---|---|
+| **Autenticación** | `AUTH_URL`, `AUTH_API_KEY`, `AUTH_CLIENT_ID`, `AUTH_TERCERO_USER`, `SCHEMA_GRAL_BD` (default `gral-purpose`), `AUDITORIA_RUTS` (RUTs separados por coma) |
+| **Seguridad / sesión** | `SECRET_KEY_CSRF`, `CLOUDFLARE_SITE_KEY`, `CLOUDFLARE_SECRET`, `AES_KEY`, `SESSION_EXPIRED_SEC`, `DELTA_SEC`, `MACHINE_COOKIE_MAX_AGE` |
+| **Despliegue** | `BASE_PATH` (default `/`) |
+| **Base de datos (MySQL)** | `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD` |
+| **Transacciones** | `TRX_CLIENT_ID`, `TIMEZONE_TRX` (default `America/Santiago`), `TRX_TIPO_APERTURA`, `TRX_TIPO_GANANCIA` |
+| **LLM (chat/bienvenida)** | `LLM_URL`, `LLM_API_KEY`, `LLM_AES_KEY`, `LLM_NAME`, `LLM_MODEL` |
+| **Conciliación (S3)** | `CLAVE_MAESTRA_CONCILIACION`, `S3_BUCKET_CONCILIACION`, `S3_PREFIX_CONCILIACION` (default `happytreasury/contiliacionesfiles`), `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_ENDPOINT_URL` (opcional, MinIO), `CONCILIACION_WORKERS` (2), `CONCILIACION_MAX_MB` (10) |
+| **Kafka** | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC_PREFIX` (default `happytreasury`), `KAFKA_TOPIC_<TIPO>` (ej. `KAFKA_TOPIC_CONCILIAR`), `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TIMEOUT_SEG` (15) |
 
-- 🟢 **Verde (#10b981)** - Botones y elementos principales
-- 🌊 **Turquesa (#06b6d4)** - Detalles y acentos
-- ⚪ **Blanco y gris claro** - Fondos
-- 🔴 **Rojo suave** - Alertas y errores
-
-Todo el diseño es **limpio, moderno y fácil de leer**.
+Kafka usa un tópico por tipo de procesamiento: `<KAFKA_TOPIC_PREFIX>.<tipo>` (hoy `happytreasury.conciliar`). Se publica siempre vía `app/services/kafka_service.py`.
 
 ---
 
-## Usando Docker (Opcional)
+## Conciliador
 
-Si prefieres usar Docker (para no instalar nada en tu computadora):
+Programa independiente en `conciliador/` con su propio contenedor:
 
 ```bash
-# Construir la imagen
-docker build -t secure-test:dev .
-
-# Ejecutar
-docker-compose up
-
-# Acceder al contenedor
-docker exec -it test python app/server.py 8078
+cd conciliador && docker compose up -d --build
 ```
 
-Luego accede a: **http://localhost:8078**
+Consume `happytreasury.conciliar`, descarga la cartola PDF desde S3 (parsers en `conciliador/app/parsers/`) y marca `Trx.reconciliation_status = 'reconciled'` y `Trx.reconciliation_id`. El resumen queda en `reconciliations.result`. Cada `Trx` se identifica por `md5sum`. La dirección (cargo/abono) siempre la define `Trx.trx_type`.
 
----
+**Reglas de matching**
 
-## Solución de problemas
+- **Con hora y RUT:** monto + RUT + fecha/hora (± `CONCILIACION_TOLERANCIA_MIN`, 5 min).
+- **Sin hora ni RUT (ej. Tenpo):** monto + fecha (mismo día o hasta `CONCILIACION_DIAS_SIN_HORA` después) + nombre igual, comparado en minúsculas, sin espacios ni caracteres raros. Si no hay exacto, se acepta similitud Levenshtein ≥ `CONCILIACION_SIMILITUD_NOMBRE` (0.9).
+- **Enviadas** (`name_origen = "Tenpo"`): monto + fecha; si hay empate manda `date_trx`, no el orden del PDF.
+- Al conciliar, `Trx.name_origen` queda igual al nombre de la cartola (depositante o destinatario).
+- Las fechas dd/mm toman el año del "Hasta" del período de la cartola.
 
-### "¿Qué hago si veo un error?"
+**Ganancia diaria:** no se concilia. Se suma en **una Trx por mes** (`trx_type='ganancia'`, ya conciliada, detalle por día en `metadata.dias`), idempotente al reprocesar. Se omiten los días anteriores o iguales a la Trx de apertura.
 
-| Error | Solución |
-|-------|----------|
-| **Página no encontrada (404)** | Verifica que escribiste bien la dirección |
-| **Error del servidor (500)** | Reinicia la aplicación: `Ctrl+C` y ejecuta nuevamente |
-| **No puedo conectar** | Asegúrate que la app esté corriendo (`python app/server.py 8078`) |
-| **Olvido de credenciales** | Contacta al administrador del sistema |
+**Variables propias (opcionales):** `KAFKA_GROUP_ID_CONCILIADOR` (`conciliador`), `CONCILIACION_TOLERANCIA_MIN` (5), `CONCILIACION_DIAS_SIN_HORA` (1), `CONCILIACION_SIMILITUD_NOMBRE` (0.9), `CONCILIACION_NOMBRE_ENVIADA` (`tenpo`), `CONCILIACION_NOMBRE_GANANCIA` (`Ganancia diaria`), `CONCILIACION_MAX_INTENTOS` (3), `LOG_LEVEL`. Usa además las variables de BD, S3 y Kafka de la app.
 
-### "¿Cómo reinicio la aplicación?"
-
-Presiona `Ctrl+C` en la terminal donde está corriendo, luego ejecuta:
+**Diagnóstico y reproceso:** el log muestra una línea por movimiento y, para los no conciliados, las Trx candidatas (mismo monto, ±3 días) con el motivo del descarte.
 
 ```bash
-python app/server.py 8078
+docker exec conciliador-happytreasury python reprocesar.py <id_conciliacion>
+docker exec -e LOG_LEVEL=DEBUG conciliador-happytreasury python reprocesar.py <id_conciliacion>
+docker exec conciliador-happytreasury python reprocesar.py --solo-ganancias <id> [...]
 ```
 
----
-
-## Variables de entorno explicadas
-
-Estos son los valores que necesitas configurar:
-
-| Valor | ¿Qué es? |
-|-------|----------|
-| `SECRET_KEY_CSRF` | Clave secreta para proteger formularios |
-| `CLOUDFLARE_SITE_KEY` | Clave pública para el sistema de verificación |
-| `CLOUDFLARE_SECRET` | Clave privada del sistema de verificación |
-| `AUTH_URL` | Dirección donde se verifica tu usuario |
-| `AUTH_API_KEY` | Clave para comunicarse con el servicio |
-| `HOST_BD`, `PORT_BD`, `USER_BD`, `PASS_BD`, `SCHEMA_BD` | Datos de conexión a la base de datos |
-| `MACHINE_COOKIE_MAX_AGE` | Duración de la identidad del navegador en segundos (opcional) |
-
-La configuración de cada tenant se almacena en MySQL en la base de datos
-`happytreasury`, tabla `configuration`, usando `(tenant_uid, machine_hash)` como
-clave única. `machine` contiene en JSON un identificador aleatorio persistente
-del navegador y metadatos del dispositivo; `data` contiene la configuración y
-`version` controla sus versiones. Para instalaciones existentes, ejecuta una
-vez `scripts/migrate_configuration_machine.sql` antes de desplegar la nueva
-versión. Las filas anteriores quedan como configuración inicial para cada
-navegador nuevo.
-
-- `GET /configuration`: devuelve la configuración del tenant y navegador autenticados.
-- `PUT /configuration`: guarda `{"configuration": {...}}` para ese tenant y navegador; requiere rol administrador.
-
-Los avisos se almacenan en `happytreasury.notices`, también aislados por
-`tenant_uid` y `machine_hash`. `GET /notices` devuelve la tabla de avisos y su
-contador de pendientes; `PUT /notices/read-all` marca como leídos todos los
-avisos de la máquina actual.
+> No commitear cartolas reales (`conciliador/*.pdf` está en `.gitignore`).
 
 ---
 
-## ¿Necesitas ayuda?
-
-1. **Lee esta documentación** - Probablemente aquí esté la respuesta
-2. **Contacta al administrador** - Si algo no funciona correctamente
-3. **Revisa los logs** - La terminal muestra mensajes útiles
-
----
-
-## Información adicional
-
-- **Autor**: Jonnattan Griffiths
-- **Fecha de actualización**: Abril 2026
-- **Versión**: 1.0
-- **Licencia**: Uso privado
-
----
-
-**¡Gracias por usar la Plataforma de Pruebas de Seguridad!** 🚀
+**Autor:** Jonnattan Griffiths · **Licencia:** ver `LICENSE`
