@@ -351,6 +351,7 @@ def solicitar_conciliacion():
             usuario=str(usuario.get('username') or usuario.get('full_name') or ''),
         )
     except ConciliacionDuplicada:
+        logger.warning(f'Esta cartola ya fue enviada a conciliar')
         return jsonify({'error': 'Esta cartola ya fue enviada a conciliar'}), 409
     except ConciliacionNoConfigurada:
         logger.error('Conciliación sin configurar: faltan variables de S3 o Kafka')
